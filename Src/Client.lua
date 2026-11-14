@@ -10,6 +10,11 @@ function Client:IsRetail()
     return Client.Version >= 120000
 end
 
+function Client:IsCamelot()
+    -- Forever 的 Camelot 客户端使用 16000 到 19999 的 Interface 版本。
+    return Client.Version >= 16000 and Client.Version < 20000
+end
+
 function Client:IsSecret()
     return Client.Version >= 120000
 end

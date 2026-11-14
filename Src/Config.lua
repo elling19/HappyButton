@@ -2801,8 +2801,8 @@ function addon:OnInitialize()
     }, true)
     -- 对配置文件进行兼容性处理
     Config.NormalizeProfileElements()
-    if Client:IsRetail() then
-        -- 正式服使用新配置UI
+    -- Camelot（Forever）同样使用新配置UI，但不改变其经典客户端 API 分支。
+    if Client:IsRetail() or Client:IsCamelot() then
         self:RegisterChatCommand(addonName, "OpenNewConfig")
         self:RegisterChatCommand("hb", "OpenNewConfig")
     else
