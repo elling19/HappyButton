@@ -122,9 +122,10 @@ function ElementFrame:GetScaledValue(ratio, minValue, maxValue)
 end
 
 function ElementFrame:RefreshFontMetrics()
-    self.BindkeyFontSize = self:GetScaledValue(0.38, 11, 24)
+    -- 中文注释：与普通动作条及预览统一覆盖文字字号，不随按钮放大而过度增长。
+    self.BindkeyFontSize = 12
     self.BindkeyMargin = self:GetScaledValue(0.06, 2, 8)
-    self.CountFontSize = self:GetScaledValue(0.36, 12, 28)
+    self.CountFontSize = 12
     self.CooldownFontSize = self:GetScaledValue(0.40, 12, 36)
 end
 
@@ -212,7 +213,8 @@ function ElementFrame:GetCbs(eleConfig, rootConfig)
         return cb
     elseif eleConfig.type == const.ELEMENT_TYPE.SCRIPT then
         local script = E:ToScript(eleConfig)
-        if script.extraAttr.script then
+        -- 中文注释：内置列表通过分类标识运行，无需保存脚本文本。
+        if script.extraAttr.builtinId or script.extraAttr.script then
             ---@type ElementCbInfo
             local cb = { f = ECB.CallbackOfScriptMode, p = script, r = {}, btns = {}, e = E:GetEvents(script, rootConfig), loadCondEvents = E:GetLoadCondEvents(eleConfig), root = rootConfig or eleConfig, c = nil }
             return cb
@@ -541,11 +543,13 @@ function ElementFrame:UpdateFlyoutBindkey(event)
         if self.Bar.FlyoutBindkeyString == nil then
             self.Bar.FlyoutBindkeyString = self.Bar.TriggerButton:CreateFontString(nil, "OVERLAY", "GameFontNormal")
             local bindKeyMargin = self.BindkeyMargin or 2
-            self.Bar.FlyoutBindkeyString:SetPoint("TOPRIGHT", self.Bar.TriggerButton, "TOPRIGHT", -bindKeyMargin, -bindKeyMargin)
+            self.Bar.FlyoutBindkeyString:SetPoint("TOPRIGHT", self.Bar.TriggerButton, "TOPRIGHT", -1, -3)
             self.Bar.FlyoutBindkeyString:SetFont(FONT_PATH, self.BindkeyFontSize or 11, "OUTLINE")
             self.Bar.FlyoutBindkeyString:SetTextColor(1, 1, 1, 1)
             self.Bar.FlyoutBindkeyString:SetShadowColor(0, 0, 0, 0.95)
             self.Bar.FlyoutBindkeyString:SetShadowOffset(1, -1)
+            -- 中文注释：抽屉入口同样使用统一描边与无阴影样式。
+            Btn:ApplyOverlayFont(self.Bar.FlyoutBindkeyString)
         end
         if self.Bar.FlyoutBindKey ~= bindKey.key then
             self:SetFlyoutOverrideBinding(bindKey.key)

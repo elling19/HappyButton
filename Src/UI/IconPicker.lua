@@ -87,6 +87,7 @@ local function UpdateGrid()
             btn:Show()
             btn.iconId = id
             btn.selOverlay:SetShown(id == selectedId)
+            GUI:SetBorderColor(btn, unpack(id == selectedId and GUI.Colors.border_highlight or GUI.Colors.border))
         else
             btn:Hide()
             btn.iconId = nil
@@ -102,6 +103,30 @@ local function UpdateGrid()
     end
 end
 
+-- 中文注释：根据当前职业强调色刷新选择器中所有可见的选中状态。
+local function RefreshPickerAccent()
+    if not pickerFrame then return end
+    if pickerFrame.titleText then
+        pickerFrame.titleText:SetTextColor(unpack(GUI.Colors.text_highlight))
+    end
+    for _, btn in ipairs(btnPool) do
+        if btn.selOverlay then
+            btn.selOverlay:SetColorTexture(unpack(GUI.Colors.selected_strong))
+            if btn.iconId then
+                GUI:SetBorderColor(btn, unpack(btn.iconId == selectedId and GUI.Colors.border_highlight or GUI.Colors.border))
+            end
+        end
+    end
+    for _, btn in ipairs(pickerFrame.filterBtns) do
+        local active = btn.filterKey == curFilter
+        local color = GUI.Colors.accent
+        -- 中文注释：筛选文字使用中性高亮，下划线统一使用暖金主题色。
+        btn.textFS:SetTextColor(unpack(active and GUI.Colors.text_highlight or GUI.Colors.text))
+        btn.activeLine:SetColorTexture(unpack(color))
+        btn.activeLine:SetShown(active)
+    end
+end
+
 local function DoScroll(delta)
     local max = GetMaxScroll()
     scrollRow = math_max(0, math_min(scrollRow + delta, max))
@@ -112,7 +137,8 @@ end
 -- 创建选择器主 Frame（懒创建，只执行一次）
 -------------------------------------------------------------------------------
 local function CreatePickerFrame()
-    local f = CreateFrame("Frame", "HbIconPickerFrame", UIParent)
+    -- 统一背景样式需要 BackdropTemplate 提供 SetBackdrop 方法。
+    local f = CreateFrame("Frame", "HbIconPickerFrame", UIParent, "BackdropTemplate")
     f:SetSize(FRAME_W, FRAME_H)
     f:SetPoint("CENTER")
     f:SetFrameStrata("TOOLTIP")
@@ -141,6 +167,7 @@ local function CreatePickerFrame()
     title:SetPoint("TOP", f, "TOP", 0, -8)
     title:SetTextColor(unpack(GUI.Colors.text_highlight))
     title:SetText(L["Icon Picker"])
+    f.titleText = title
 
     -- 关闭按钮
     local closeBtn = GUI:CreateCloseButton(f, function() f:Hide() end)
@@ -150,19 +177,19 @@ local function CreatePickerFrame()
     local ROW1_Y = -(TITLE_H + V_PAD)
 
     -- 预览大图标按钮
-    local previewBtn = CreateFrame("Button", nil, f)
+    local previewBtn = CreateFrame("Button", nil, f, "BackdropTemplate")
     previewBtn:SetSize(PREVIEW_SZ, PREVIEW_SZ)
     previewBtn:SetPoint("TOPLEFT", f, "TOPLEFT", H_PAD, ROW1_Y)
     previewBtn:SetNormalTexture(134400)
     local pnt = previewBtn:GetNormalTexture()
     if pnt then pnt:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
-    GUI:CreateBackdrop(previewBtn, false)
+    GUI:StyleControl(previewBtn, GUI.Colors.popup)
+    GUI:CreateBorder(previewBtn, unpack(GUI.Colors.border))
     f.previewBtn = previewBtn
 
-    -- 类型过滤 Tab 按钮：全部 / 技能 / 物品
-    local TAB_W = 62
+    -- 类型过滤页签不使用背景，选中状态由文字和下划线表示。
     local TAB_H = 24
-    local TAB_GAP = 5
+    local TAB_GAP = 8
     local tabFilters = {
         { key = "all",   label = L["All"] },
         { key = "spell", label = L["Spell"] },
@@ -170,49 +197,38 @@ local function CreatePickerFrame()
     }
     local filterBtns = {}
     f.filterBtns = filterBtns
+    local tabX = H_PAD + PREVIEW_SZ + 8
 
     for i, fd in ipairs(tabFilters) do
         local tb = CreateFrame("Button", nil, f)
-        tb:SetSize(TAB_W, TAB_H)
-        tb:SetPoint("TOPLEFT", f, "TOPLEFT",
-            H_PAD + PREVIEW_SZ + 8 + (i - 1) * (TAB_W + TAB_GAP),
-            ROW1_Y)
-        GUI:CreateBackdrop(tb, false)
-
         local tbFS = tb:CreateFontString(nil, "OVERLAY")
         tbFS:SetFont(GUI.Fonts.normal, GUI.Fonts.size_normal)
+        tbFS:SetText(fd.label)
+        local tabWidth = math_max(48, tbFS:GetStringWidth() + 24)
+        tb:SetSize(tabWidth, TAB_H)
+        tb:SetPoint("TOPLEFT", f, "TOPLEFT", tabX, ROW1_Y)
+        tabX = tabX + tabWidth + TAB_GAP
+        local activeLine = tb:CreateTexture(nil, "ARTWORK")
+        activeLine:SetHeight(2)
+        activeLine:SetPoint("BOTTOMLEFT", 5, 0)
+        activeLine:SetPoint("BOTTOMRIGHT", -5, 0)
+        activeLine:SetColorTexture(unpack(GUI.Colors.accent))
+        activeLine:Hide()
+        tb.activeLine = activeLine
         tbFS:SetAllPoints()
         tbFS:SetJustifyH("CENTER")
         tbFS:SetJustifyV("MIDDLE")
-        tbFS:SetText(fd.label)
         tbFS:SetTextColor(unpack(GUI.Colors.text))
         tb.textFS = tbFS
         tb.filterKey = fd.key
 
-        tb:SetScript("OnEnter", function(self)
-            if GUI.isSkinEnabled and self.backdrop then
-                GUI:SetBorderColor(self.backdrop, unpack(GUI.Colors.border_highlight))
-            end
-        end)
-        tb:SetScript("OnLeave", function(self)
-            if GUI.isSkinEnabled and self.backdrop and self.filterKey ~= curFilter then
-                GUI:SetBorderColor(self.backdrop, unpack(GUI.Colors.border))
-            end
-        end)
         tb:SetScript("OnClick", function(self)
             -- 中文注释：切换类型过滤时重建列表并刷新网格。
             curFilter = self.filterKey
             filteredIcons = GetIconList(curFilter)
             scrollRow = 0
             UpdateGrid()
-            for _, fb in ipairs(filterBtns) do
-                local active = fb.filterKey == curFilter
-                fb.textFS:SetTextColor(unpack(active and GUI.Colors.text_highlight or GUI.Colors.text))
-                if GUI.isSkinEnabled and fb.backdrop then
-                    GUI:SetBorderColor(fb.backdrop,
-                        unpack(active and GUI.Colors.border_highlight or GUI.Colors.border))
-                end
-            end
+            RefreshPickerAccent()
         end)
         filterBtns[i] = tb
     end
@@ -221,19 +237,18 @@ local function CreatePickerFrame()
     local GRID_Y = ROW1_Y - FIRST_ROW_H - V_PAD
 
     -- 网格背景（仅视觉用）
-    local gridBg = CreateFrame("Frame", nil, f)
+    local gridBg = CreateFrame("Frame", nil, f, "BackdropTemplate")
     gridBg:SetSize(GRID_W, GRID_H)
     gridBg:SetPoint("TOPLEFT", f, "TOPLEFT", H_PAD, GRID_Y)
     gridBg:EnableMouseWheel(true)
     gridBg:SetScript("OnMouseWheel", function(_, delta) DoScroll(-delta) end)
-    GUI:CreateBackdrop(gridBg, false)
+    GUI:StyleControl(gridBg, GUI.Colors.popup)
 
     -- 滚动条轨道
     local scrollTrack = CreateFrame("Frame", nil, f, "BackdropTemplate")
     scrollTrack:SetSize(SCROLL_W, GRID_H)
     scrollTrack:SetPoint("TOPLEFT", f, "TOPLEFT", H_PAD + GRID_W + SCROLL_GAP, GRID_Y)
-    scrollTrack:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8" })
-    scrollTrack:SetBackdropColor(0.10, 0.10, 0.12, 0.5)
+    GUI:StyleControl(scrollTrack, GUI.Colors.popup)
     scrollTrack:Hide()
     f.scrollTrack = scrollTrack
 
@@ -247,10 +262,14 @@ local function CreatePickerFrame()
     slider:SetValue(0)
     local thumb = slider:CreateTexture(nil, "OVERLAY")
     thumb:SetTexture("Interface\\Buttons\\WHITE8x8")
-    thumb:SetVertexColor(0.4, 0.4, 0.5, 0.9)
+    thumb:SetVertexColor(unpack(GUI.Colors.accent))
     thumb:SetWidth(SCROLL_W)
     thumb:SetHeight(40)
     slider:SetThumbTexture(thumb)
+    GUI:RegisterStyledControl(slider, function()
+        thumb:SetVertexColor(unpack(GUI.Colors.accent))
+        GUI:StyleControl(scrollTrack, GUI.Colors.popup)
+    end)
     slider:SetScript("OnValueChanged", function(_, val)
         local r = math_floor(val + 0.5)
         if r ~= scrollRow then
@@ -281,14 +300,16 @@ local function CreatePickerFrame()
             -- 选中高亮
             local sel = btn:CreateTexture(nil, "OVERLAY")
             sel:SetAllPoints()
-            sel:SetColorTexture(0, 0.6, 1, 0.45)
+            sel:SetColorTexture(unpack(GUI.Colors.selected_strong))
             sel:Hide()
             btn.selOverlay = sel
             btn.iconId = nil
+            GUI:CreateBorder(btn, unpack(GUI.Colors.border))
 
             btn:SetScript("OnClick", function(self)
                 if not self.iconId then return end
                 selectedId = self.iconId
+                GUI:SetBorderColor(self, unpack(GUI.Colors.border_highlight))
                 -- 更新预览图标
                 f.previewBtn:SetNormalTexture(selectedId)
                 local pnt2 = f.previewBtn:GetNormalTexture()
@@ -297,6 +318,7 @@ local function CreatePickerFrame()
             end)
             btn:SetScript("OnEnter", function(self)
                 if self.iconId then
+                    GUI:SetBorderColor(self, unpack(GUI.Colors.border_highlight))
                     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                     GameTooltip:ClearLines()
                     GameTooltip:AddLine(tostring(self.iconId), 1, 1, 1)
@@ -304,7 +326,16 @@ local function CreatePickerFrame()
                 end
             end)
             btn:SetScript("OnLeave", function(self)
+                if self.iconId then
+                    GUI:SetBorderColor(self, unpack(self.iconId == selectedId and GUI.Colors.border_highlight or GUI.Colors.border))
+                end
                 if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+            end)
+            GUI:RegisterStyledControl(btn, function()
+                sel:SetColorTexture(unpack(GUI.Colors.selected_strong))
+                if btn.iconId then
+                    GUI:SetBorderColor(btn, unpack(btn.iconId == selectedId and GUI.Colors.border_highlight or GUI.Colors.border))
+                end
             end)
             tinsert(btnPool, btn)
         end
@@ -325,6 +356,11 @@ local function CreatePickerFrame()
     end)
 
     return f
+end
+
+-- 职业配色切换时同步刷新图标选择器中可见的强调色。
+function GUI:RefreshAccent()
+    RefreshPickerAccent()
 end
 
 -------------------------------------------------------------------------------
@@ -348,14 +384,7 @@ function GUI:OpenIconPicker(callback, options)
     scrollRow = 0
 
     -- 同步过滤 Tab 高亮状态
-    for _, fb in ipairs(pickerFrame.filterBtns) do
-        local active = fb.filterKey == "all"
-        fb.textFS:SetTextColor(unpack(active and GUI.Colors.text_highlight or GUI.Colors.text))
-        if GUI.isSkinEnabled and fb.backdrop then
-            GUI:SetBorderColor(fb.backdrop,
-                unpack(active and GUI.Colors.border_highlight or GUI.Colors.border))
-        end
-    end
+    RefreshPickerAccent()
 
     -- 更新预览按钮
     local dispIcon = selectedId or 134400

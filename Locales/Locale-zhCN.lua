@@ -85,10 +85,11 @@ L["Main frame"] = "主窗口"
 L["Left-click to drag and move, right-click to exit edit mode."] = "左键拖拽移动位置，右键点击关闭编辑模式。"
 L["Element Settings"]  = "元素设置"
 L["Bar Elements"] = "物品列表"
+L["Configuration List"] = "配置列表"
 L["Bar"] = "物品条"
 L["ItemGroup"] = "物品组"
 L["Script"] = "脚本"
-L["New Bar"] = "创建物品条"
+L["New Bar"] = "新建按钮栏"
 L["New ItemGroup"] = "创建物品组"
 L["New Item"] = "创建物品"
 L["New Script"] = "创建脚本"
@@ -302,3 +303,53 @@ L["The newly created button do not immediately respond to key bindings and requi
 L["Macro Error"] = "宏错误"
 L["Macro Error: Invalid equipment slot: %s"] = "宏错误：无效的装备编号：%s"
 L["Macro Error: Can not find this identifier: %s"] = "宏错误：无法获取此物品：%s"
+L["Add Button"] = "添加按钮"
+L["Spell name or spell id"] = "技能名称或技能ID"
+
+-- 配置即时预览
+L["Live Preview"] = "即时预览"
+L["Preview uses sample values; actions are disabled."] = "点击预览按钮打开设置；动态数值仅作示意，不执行按钮操作。"
+
+-- 展示规则说明与动作名称
+L["Hide Button"] = "隐藏按钮"
+L["Desaturate Icon"] = "图标变灰"
+L["Display Rule Explanation"] = "未拥有：技能未学会；物品不在背包中；装备还会检查是否已装备；玩具、坐骑按收藏状态判定。\n不可用：游戏接口报告当前不能使用，例如资源不足或使用条件不满足；此规则不额外检查冷却或目标距离。\n规则作用于按钮当前显示的技能或物品。两条规则同时满足时，优先应用“未拥有”。开启后默认：未拥有隐藏按钮，不可用使图标变灰。"
+
+-- 玩家视角的配置导航
+L["Button Bar"] = "按钮栏"
+L["Button Content"] = "内容"
+L["Appearance and Rules"] = "外观与规则"
+L["Advanced Events"] = "高级事件"
+L["Advanced Position Settings"] = "高级位置设置"
+
+-- 展示规则问号提示
+L["Not Owned Rule Help"] = "技能未学会；物品不在背包中（装备还会检查已装备状态）；玩具、坐骑按收藏状态判定。作用于按钮当前显示的技能或物品。与不可用同时满足时优先应用本规则。开启后默认隐藏按钮。"
+L["Not Usable Rule Help"] = "按游戏接口返回的可用性判定，例如资源不足或使用条件不满足；不额外检查冷却或目标距离。作用于按钮当前显示的技能或物品。开启后默认使图标变灰；未拥有规则优先。"
+
+L["Enter a button title before applying content."] = "请先填写按钮标题，再应用内容。"
+
+-- 分组预览导航
+L["Button Bar Previews"] = "按钮栏预览"
+L["Preview Navigation Help"] = "左键打开设置，拖拽调整顺序；拖到左侧其他按钮栏可移入该栏。右键管理按钮。"
+L["Select a preview group or button to edit its settings."] = "点击预览分组标题或按钮，编辑对应设置。"
+
+L["Button Bar List"] = "按钮栏列表"
+
+L["Preview Interaction Help"] = "点击标题或图标打开设置，拖拽调整顺序；拖到左侧其他按钮栏可移入该栏。标题旁叉号删除，末尾加号添加。预览不执行技能、物品、宏或脚本，动态数值仅作示意。"
+
+-- 内置物品列表分类。
+L["Built-in"] = "内置"
+L["Food and Drink"] = "食物与饮料"
+L["Bandages"] = "绷带"
+L["Scrolls"] = "卷轴"
+L["Potions"] = "药水"
+
+-- 图标覆盖文字的位置设置。
+L["Shortcut Text Position"] = "快捷键文字位置"
+L["Count / Charges Position"] = "数量 / 充能文字位置"
+L["Horizontal Offset"] = "横向偏移"
+L["Vertical Offset"] = "纵向偏移"
+
+-- 按内容、外观和显示规则划分配置页。
+L["Appearance"] = "外观"
+L["Display Rules"] = "显示规则"

@@ -9,6 +9,7 @@
 ---@field configSelectedItemIndex number 编辑子元素的时候选中的下标
 
 ---@class ScriptAttr
+---@field builtinId string | nil 内置分类标识；存在时使用插件内置逻辑
 ---@field script string | nil  -- 原始脚本文件
 
 ---@class DisplayRuleConfig
@@ -42,6 +43,7 @@
 ---@field loadCond LoadConditionConfig  -- 加载条件
 ---@field displayRule DisplayRuleConfig | nil -- 展示规则
 ---@field isUseRootTexts boolean -- 是否使用根元素文本的设置
+---@field overlayText table | nil 快捷键及数量文字的锚点与横纵偏移
 ---@field texts TextConfig[]  -- 文本设置
 ---@field configSelectedTextIndex number -- 编辑文本的时候选中的下标
 ---@field triggers TriggerConfig[]  -- 触发器设置

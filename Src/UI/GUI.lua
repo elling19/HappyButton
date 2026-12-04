@@ -217,21 +217,27 @@ end)
 -------------------------------------------------------------------------------
 -- Colors & Fonts
 -------------------------------------------------------------------------------
+-- 中文注释：暖炭色材质底、清晰的设置行与凹陷控件共同建立层次，职业色仅标记导航位置。
 GUI.Colors = {
-    bg           = {0.10, 0.10, 0.10, 0.80},
-    nav          = {0.06, 0.06, 0.06, 0.40},
-    header       = {0.06, 0.06, 0.06, 0.50},
-    border       = {0, 0, 0, 1},
-    border_highlight = {0, 0.6, 1, 1},
-    shadow       = {0, 0, 0, 0.8},
-    text         = {0.9, 0.9, 0.9, 1},
-    text_highlight   = {1, 0.82, 0, 1},
-    button       = {0.20, 0.20, 0.20, 1},
-    button_hover = {0.30, 0.30, 0.30, 1},
-    button_active= {0.40, 0.40, 0.40, 1},
-    disabled     = {0.5, 0.5, 0.5, 1},
-    enabled      = {0, 0.6, 1, 1},
-    selected     = {0, 0.6, 1, 0.20},
+    bg = {0.13, 0.125, 0.115, 1},
+    nav = {0.12, 0.115, 0.105, 0.78},
+    header = {0.10, 0.095, 0.085, 0.48},
+    border = {0.56, 0.42, 0.24, 0.72},
+    border_highlight = {0.92, 0.71, 0.36, 1},
+    shadow = {0, 0, 0, 0.45},
+    text = {0.94, 0.93, 0.89, 1},
+    text_highlight = {1, 0.96, 0.85, 1},
+    button = {0.085, 0.082, 0.075, 0.98},
+    button_hover = {0.21, 0.20, 0.18, 1},
+    button_active = {0.26, 0.245, 0.21, 1},
+    popup = {0.12, 0.115, 0.105, 1},
+    disabled = {0.64, 0.62, 0.57, 1},
+    enabled = {0.90, 0.70, 0.36, 1},
+    accent = {0.90, 0.70, 0.36, 1},
+    selected = {0.85, 0.80, 0.68, 0.12},
+    selected_strong = {0.85, 0.80, 0.68, 0.24},
+    rowOdd = {0.09, 0.085, 0.075, 0.68},
+    rowEven = {0.19, 0.18, 0.16, 0.58},
 }
 
 GUI.Fonts = {
@@ -242,26 +248,151 @@ GUI.Fonts = {
     size_title  = 18,
 }
 
--- Cache class color
-do
-    local r, g, b, a = U:GetPlayerClassColor()
-    GUI.Colors.class = { r, g, b, a }
-end
-
 GUI.Colors_Hex = {}
 for k, v in pairs(GUI.Colors) do
     GUI.Colors_Hex[k] = CreateColor(unpack(v)):GenerateHexColor()
+end
+
+GUI.StyledControls = setmetatable({}, { __mode = "k" })
+local WHITE_TEXTURE = "Interface\\Buttons\\WHITE8x8"
+local CONTROL_BACKDROP = {
+    bgFile = WHITE_TEXTURE,
+    edgeFile = WHITE_TEXTURE,
+    edgeSize = 1,
+    insets = { left = 1, right = 1, top = 1, bottom = 1 },
+}
+
+-- 注册控件的强调色刷新回调，使主题刷新能同步更新已创建控件。
+local function TrackStyledControl(frame, refresh)
+    frame.RefreshHappyButtonStyle = refresh
+    GUI.StyledControls[frame] = true
+end
+
+-- 注册外部控件的样式刷新回调，供图标选择器等界面复用。
+function GUI:RegisterStyledControl(frame, refresh)
+    TrackStyledControl(frame, refresh)
+end
+
+-- 中文注释：统一刷新暖金主题，所有设置控件不再读取角色职业色。
+function GUI:RefreshTheme()
+
+    for key, value in pairs(GUI.Colors) do
+        GUI.Colors_Hex[key] = CreateColor(unpack(value)):GenerateHexColor()
+    end
+
+    for frame in pairs(GUI.StyledControls) do
+        if frame.RefreshHappyButtonStyle then
+            frame:RefreshHappyButtonStyle()
+        end
+    end
+
+    local configFrame = addon:GetModule("ConfigFrame", true)
+    if configFrame and configFrame.RefreshAccent then
+        configFrame:RefreshAccent()
+    end
+    if self.RefreshAccent then self:RefreshAccent() end
 end
 
 -------------------------------------------------------------------------------
 -- Basic Creators
 -------------------------------------------------------------------------------
 
+-- 中文注释：复用客户端细石纹营造材质感，以小尺寸平铺替代大幅风景，避免背景细节穿过设置项。
+function GUI:CreateSettingsIllustration(parent, options)
+    options = options or {}
+    -- 中文注释：材质位于窗口底纹上方、所有设置子框体下方，不接收鼠标也不增加刷新事件。
+    local art = parent:CreateTexture(nil, "ARTWORK", nil, -7)
+    art:SetTexture("Interface\\FrameGeneral\\UI-Background-Rock", "REPEAT", "REPEAT")
+    art:SetPoint("TOPLEFT", parent, "TOPLEFT", 1, -1)
+    art:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -1, 1)
+    art:SetHorizTile(true)
+    art:SetVertTile(true)
+    art:SetVertexColor(0.70, 0.66, 0.57)
+    art:SetAlpha(options.alpha or 0.30)
+
+    -- 中文注释：用固定像素密度平铺，窗口放大只增加纹理数量，不放大石纹颗粒。
+    local function UpdateTiling()
+        local width, height = parent:GetWidth(), parent:GetHeight()
+        if width <= 0 or height <= 0 then return end
+        art:SetTexCoord(0, width / 256, 0, height / 256)
+    end
+    parent:HookScript("OnSizeChanged", UpdateTiling)
+    UpdateTiling()
+
+    -- 中文注释：轻微的上下明暗变化提供表面层次，保持正文区底色均匀稳定。
+    local shade = parent:CreateTexture(nil, "ARTWORK", nil, -6)
+    shade:SetAllPoints(art)
+    shade:SetTexture(WHITE_TEXTURE)
+    shade:SetGradient("VERTICAL", CreateColor(0, 0, 0, 0.16), CreateColor(0.30, 0.26, 0.19, 0.04))
+    return art
+end
+
+-- 中文注释：史诗外壳使用独立装饰色，不改变按钮、输入框等交互控件的现有样式。
+local EPIC_METAL = {0.66, 0.49, 0.27}
+local EPIC_LIGHT = {0.92, 0.75, 0.43}
+local EPIC_RUNE = {0.24, 0.60, 0.70}
+
+-- 中文注释：创建古铜书角与双层包边；装饰框体不接收鼠标，边缘留空以避开操作区域。
+function GUI:CreateEpicFrameTrim(parent)
+    local trim = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    trim:SetPoint("TOPLEFT", parent, "TOPLEFT", -5, 5)
+    trim:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 5, -5)
+    trim:SetFrameLevel(parent:GetFrameLevel() + 40)
+    trim:EnableMouse(false)
+    -- 中文注释：魔兽原生雕饰金边只用于窗口外壳，不替换设置控件或遮盖正文。
+    trim:SetBackdrop({
+        edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Gold-Border",
+        edgeSize = 24,
+    })
+    trim:SetBackdropBorderColor(0.78, 0.67, 0.47, 1)
+
+    -- 中文注释：外壳只保留一层原生金属边，不重复叠加书角、铆钉和直线。
+    return trim
+end
+
+-- 中文注释：标题使用局部暴风城横幅，让魔兽主题集中在标题区，设置正文不铺风景。
+function GUI:CreateEpicHeaderArt(parent)
+    local art = parent:CreateTexture(nil, "BACKGROUND", nil, -1)
+    art:SetTexture("Interface\\AddOns\\HappyButton\\Media\\SettingsStormwind.tga")
+    art:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -2, -2)
+    art:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -2, 2)
+    art:SetWidth(380)
+    -- 中文注释：裁取暴风城蓝顶城门，保留可辨识的蓝金色，避免整幅风景穿过表单。
+    art:SetTexCoord(0.32, 1, 0.08, 0.40)
+    art:SetVertexColor(0.85, 0.78, 0.66, 0.48)
+    local veil = parent:CreateTexture(nil, "BACKGROUND", nil, 0)
+    veil:SetAllPoints(art)
+    veil:SetTexture(WHITE_TEXTURE)
+    veil:SetGradient("HORIZONTAL", CreateColor(0.11, 0.105, 0.095, 1),
+        CreateColor(0.11, 0.105, 0.095, 0.30))
+    return art
+end
+
+-- 中文注释：导航右侧绘制卷册书脊，装饰局限在分栏边缘，保证树节点区域清楚可读。
+function GUI:CreateEpicSpine(parent)
+    local spine = parent:CreateTexture(nil, "OVERLAY")
+    spine:SetTexture(WHITE_TEXTURE)
+    spine:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -1, -6)
+    spine:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -1, 6)
+    spine:SetWidth(3)
+    spine:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, 0.55),
+        CreateColor(EPIC_METAL[1], EPIC_METAL[2], EPIC_METAL[3], 0.52))
+    for _, y in ipairs({-76, -126}) do
+        local clasp = parent:CreateTexture(nil, "OVERLAY")
+        clasp:SetTexture(WHITE_TEXTURE)
+        clasp:SetSize(8, 3)
+        clasp:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -1, y)
+        clasp:SetVertexColor(EPIC_LIGHT[1], EPIC_LIGHT[2], EPIC_LIGHT[3], 0.52)
+    end
+    return spine
+end
+
 function GUI:CreateText(parent, text, fontSize, justifyH)
     local fs = parent:CreateFontString(nil, "OVERLAY")
     local size = fontSize or GUI.Fonts.size_normal
     if size >= GUI.Fonts.size_header then
-        fs:SetFont(GUI.Fonts.header, size, "OUTLINE")
+        -- 中文注释：设置标题取消粗描边，以清晰字形和轻阴影区分层级。
+        fs:SetFont(GUI.Fonts.header, size)
         fs:SetShadowColor(0, 0, 0, 1)
         fs:SetShadowOffset(1, -1)
     else
@@ -273,6 +404,60 @@ function GUI:CreateText(parent, text, fontSize, justifyH)
     if text then fs:SetText(text) end
     fs:SetTextColor(unpack(GUI.Colors.text))
     return fs
+end
+
+-- 中文注释：统一创建问号悬浮说明，供设置行与开关复用；隐藏控件时同步关闭提示。
+function GUI:CreateHelpButton(parent, label, help, options)
+        local helpBtn = CreateFrame("Button", nil, parent, "BackdropTemplate")
+        helpBtn:SetSize(16, 16)
+        helpBtn:SetPoint("LEFT", label, "RIGHT", 4, 0)
+        GUI:StyleControl(helpBtn)
+
+        local helpText = helpBtn:CreateFontString(nil, "OVERLAY")
+        helpText:SetFont(STANDARD_TEXT_FONT, 12, "OUTLINE")
+        helpText:SetPoint("CENTER")
+        helpText:SetText("?")
+        helpText:SetTextColor(unpack(GUI.Colors.accent))
+
+        local function refreshHelpStyle()
+            local hovered = helpBtn:IsMouseOver()
+            GUI:StyleControl(helpBtn, hovered and GUI.Colors.button_hover or GUI.Colors.button)
+            helpBtn:SetBackdropBorderColor(unpack(hovered and GUI.Colors.border_highlight or GUI.Colors.border))
+            helpText:SetTextColor(unpack(hovered and GUI.Colors.text_highlight or GUI.Colors.accent))
+        end
+        TrackStyledControl(helpBtn, refreshHelpStyle)
+
+        helpBtn:SetScript("OnEnter", function(self)
+            refreshHelpStyle()
+            if options and options.click then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:ClearLines()
+            GameTooltip:AddLine(help, 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        helpBtn:SetScript("OnLeave", function(self)
+            refreshHelpStyle()
+            if GameTooltip:IsOwned(self) then
+                GameTooltip:Hide()
+            end
+        end)
+        -- 中文注释：可选点击模式只在点击问号时显示说明，不改变其他组件的悬浮提示行为。
+        if options and options.click then
+            helpBtn:SetScript("OnClick", function(self)
+                if GameTooltip:IsOwned(self) and GameTooltip:IsShown() then GameTooltip:Hide(); return end
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:ClearLines()
+                GameTooltip:AddLine(help, 1, 1, 1, true)
+                GameTooltip:Show()
+            end)
+        end
+        helpBtn:SetScript("OnHide", function(self)
+            if GameTooltip:IsOwned(self) then
+                GameTooltip:Hide()
+            end
+        end)
+
+    return helpBtn
 end
 
 -- VGroup: vertical label-on-top wrapper
@@ -288,57 +473,8 @@ function GUI:VGroup(parent, label, widget, help)
     lbl:SetTextColor(unpack(GUI.Colors.text))
     container.label = lbl
 
-    -- 可选帮助问号：统一在组件层处理，避免业务代码重复创建。
     if help and help ~= "" then
-        local helpBtn = CreateFrame("Button", nil, container, "BackdropTemplate")
-        helpBtn:SetSize(16, 16)
-        helpBtn:SetPoint("LEFT", lbl, "RIGHT", 4, 0)
-
-        if GUI.isSkinEnabled then
-            helpBtn:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8" })
-            helpBtn:SetBackdropColor(0.15, 0.15, 0.15, 1)
-            GUI:CreateBorder(helpBtn, unpack(GUI.Colors.border))
-        else
-            helpBtn:SetBackdrop({
-                bgFile  = "Interface\\Tooltips\\UI-Tooltip-Background",
-                edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-                tile = true, tileSize = 16, edgeSize = 16,
-                insets = { left = 3, right = 3, top = 3, bottom = 3 },
-            })
-            helpBtn:SetBackdropColor(0, 0, 0, 0.7)
-            helpBtn:SetBackdropBorderColor(0.6, 0.6, 0.6, 1)
-        end
-
-        local helpText = helpBtn:CreateFontString(nil, "OVERLAY")
-        helpText:SetFont(STANDARD_TEXT_FONT, 12, "OUTLINE")
-        helpText:SetPoint("CENTER")
-        helpText:SetText("?")
-        helpText:SetTextColor(1, 0.82, 0, 1)
-
-        helpBtn:SetScript("OnEnter", function(self)
-            if GUI.isSkinEnabled then
-                GUI:SetBorderColor(self, unpack(GUI.Colors.border_highlight))
-            end
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:ClearLines()
-            GameTooltip:AddLine(help, 1, 1, 1, true)
-            GameTooltip:Show()
-        end)
-        helpBtn:SetScript("OnLeave", function(self)
-            if GUI.isSkinEnabled then
-                GUI:SetBorderColor(self, unpack(GUI.Colors.border))
-            end
-            if GameTooltip:IsOwned(self) then
-                GameTooltip:Hide()
-            end
-        end)
-        helpBtn:SetScript("OnHide", function(self)
-            if GameTooltip:IsOwned(self) then
-                GameTooltip:Hide()
-            end
-        end)
-
-        container.helpBtn = helpBtn
+        container.helpBtn = GUI:CreateHelpButton(container, lbl, help)
     end
 
     widget:SetParent(container)
@@ -355,6 +491,49 @@ function GUI:VGroup(parent, label, widget, help)
     if widget.GetValue then container.GetValue = function() return widget:GetValue() end end
     if widget.editbox then container.editbox = widget.editbox end
     if widget.dropdown then container.dropdown = widget.dropdown end
+
+    -- 中文注释：将标签和控件改为参考界面常用的左右对齐设置行。
+    container.LayoutAsRow = function(_, rowWidth)
+        local labelWidth = math_min(220, math_max(128, rowWidth * 0.34))
+        local controlWidth = math_max(90, rowWidth - labelWidth - 30)
+        lbl:ClearAllPoints()
+        lbl:SetPoint("LEFT", container, "LEFT", 12, 0)
+        lbl:SetWidth(labelWidth - (container.helpBtn and 22 or 12))
+        lbl:SetJustifyH("LEFT")
+        lbl:SetWordWrap(false)
+
+        if container.helpBtn then
+            container.helpBtn:ClearAllPoints()
+            container.helpBtn:SetPoint("LEFT", lbl, "RIGHT", 4, 0)
+        end
+
+        widget:ClearAllPoints()
+        widget:SetPoint("LEFT", container, "LEFT", labelWidth + 18, 0)
+        widget:SetWidth(controlWidth)
+
+        if widget.inputWidget and widget.pickerButton then
+            local inputWidth = math_max(72, controlWidth - widget.pickerButton:GetWidth() - 6)
+            widget.inputWidget:SetWidth(inputWidth)
+            if widget.editbox then widget.editbox:SetWidth(inputWidth) end
+            widget.pickerButton:ClearAllPoints()
+            widget.pickerButton:SetPoint("LEFT", widget.inputWidget, "RIGHT", 6, 0)
+        elseif widget.editbox then
+            widget.editbox:SetWidth(controlWidth)
+        end
+        if widget.dropdown then
+            widget.dropdown:SetWidth(controlWidth - (widget.label and widget.label:GetWidth() or 0))
+        end
+        if widget.slider then widget.slider:SetWidth(controlWidth) end
+        if widget.button and widget.cancelButton then
+            local cancelGap = 8
+            widget.button:SetWidth(math_max(70, controlWidth - widget.cancelButton:GetWidth() - cancelGap))
+            widget.cancelButton:ClearAllPoints()
+            widget.cancelButton:SetPoint("LEFT", widget.button, "RIGHT", cancelGap, 0)
+        end
+
+        local rowHeight = math_max(32, widget:GetHeight())
+        container:SetSize(rowWidth, rowHeight)
+    end
     return container
 end
 
@@ -380,6 +559,43 @@ end
 -------------------------------------------------------------------------------
 -- Backdrop / Border / Shadow
 -------------------------------------------------------------------------------
+
+-- 中文注释：统一组件材质为黑铁底、古铜边与上下倒角，供按钮、输入框和选择列表复用。
+function GUI:StyleControl(frame, background)
+    frame:SetBackdrop(CONTROL_BACKDROP)
+    frame:SetBackdropColor(unpack(background or GUI.Colors.button))
+    frame:SetBackdropBorderColor(unpack(GUI.Colors.border))
+    -- 中文注释：材质只创建一次；悬停、聚焦和禁用时复用原有状态刷新，不累积纹理。
+    if not frame.hbMaterial then
+        local material = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
+        material:SetTexture("Interface\\FrameGeneral\\UI-Background-Rock")
+        material:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, -2)
+        material:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -2, 2)
+        material:SetVertexColor(0.65, 0.55, 0.38, 0.12)
+        frame.hbMaterial = material
+        local bevel = frame:CreateTexture(nil, "BORDER")
+        bevel:SetTexture(WHITE_TEXTURE)
+        bevel:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, -2)
+        bevel:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -2, -2)
+        bevel:SetHeight(1)
+        bevel:SetVertexColor(0.94, 0.79, 0.53, 0.20)
+        local inset = frame:CreateTexture(nil, "BORDER")
+        inset:SetTexture(WHITE_TEXTURE)
+        inset:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 2, 2)
+        inset:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -2, 2)
+        inset:SetHeight(1)
+        inset:SetVertexColor(0, 0, 0, 0.65)
+    end
+end
+
+-- 为设置面板的分区表面创建可统一换色的纯色底纹。
+function GUI:CreateSurface(frame, color, layer, subLevel)
+    local texture = frame:CreateTexture(nil, layer or "BACKGROUND", nil, subLevel or -2)
+    texture:SetTexture(WHITE_TEXTURE)
+    texture:SetAllPoints(frame)
+    texture:SetVertexColor(unpack(color or GUI.Colors.bg))
+    return texture
+end
 
 function GUI:CreateBackdrop(frame, shadow)
     if not frame.backdrop then
@@ -425,18 +641,10 @@ function GUI:CreateNativeBackdrop(frame)
 end
 
 function GUI:StyleFrame(frame, shadow)
-    local sp = GUI:GetSkinProvider()
-    if sp then
-        -- Strip existing textures, then use our own backdrop (not sp.SetBD)
-        -- This avoids NDui/ElvUI's semi-transparent backdrop
-        if sp.StripTextures then pcall(sp.StripTextures, frame) end
-        GUI:CreateBackdrop(frame, shadow)
-    elseif GUI.isSkinEnabled then
-        -- Skin addon detected but no API available, fallback to manual flat style
-        GUI:CreateBackdrop(frame, shadow)
-    else
-        GUI:CreateNativeBackdrop(frame)
-    end
+    frame:SetBackdrop(CONTROL_BACKDROP)
+    frame:SetBackdropColor(unpack(GUI.Colors.bg))
+    frame:SetBackdropBorderColor(unpack(GUI.Colors.border))
+    if shadow ~= false then GUI:CreateShadow(frame) end
 end
 
 function GUI:CreateShadow(frame)
@@ -447,11 +655,10 @@ function GUI:CreateShadow(frame)
     s:SetFrameLevel(math_max(0, frame:GetFrameLevel() - 2))
     s:SetBackdrop({
         bgFile = nil,
-        edgeFile = "Interface\\GLUES\\Common\\TextPanel-GenericBorder",
-        edgeSize = 4,
-        insets = { left = 4, right = 4, top = 4, bottom = 4 },
+        edgeFile = WHITE_TEXTURE,
+        edgeSize = 6,
     })
-    s:SetBackdropBorderColor(0, 0, 0, 0.6)
+    s:SetBackdropBorderColor(unpack(GUI.Colors.shadow))
     frame.shadow = s
 end
 
@@ -505,19 +712,86 @@ end
 -- Button
 -------------------------------------------------------------------------------
 
+-- 中文注释：使用自绘按钮表面，避免原生模板九切片覆盖统一主题。
+-- 中文注释：树形展开标记复用黑铁古铜组件表面，用暖金加减号表达展开状态，不拦截父节点点击。
+function GUI:CreateTreeExpander(parent)
+    local marker = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    marker:SetSize(14, 14)
+    marker:EnableMouse(false)
+    GUI:StyleControl(marker)
+    local horizontal = marker:CreateTexture(nil, "OVERLAY")
+    horizontal:SetColorTexture(unpack(GUI.Colors.accent))
+    horizontal:SetSize(7, 1)
+    horizontal:SetPoint("CENTER")
+    local vertical = marker:CreateTexture(nil, "OVERLAY")
+    vertical:SetColorTexture(unpack(GUI.Colors.accent))
+    vertical:SetSize(1, 7)
+    vertical:SetPoint("CENTER")
+    -- 中文注释：节点池复用时显式重置加减号，防止沿用上一节点的展开状态。
+    function marker:SetExpanded(expanded)
+        vertical:SetShown(not expanded)
+    end
+    GUI:RegisterStyledControl(marker, function()
+        GUI:StyleControl(marker)
+        horizontal:SetColorTexture(unpack(GUI.Colors.accent))
+        vertical:SetColorTexture(unpack(GUI.Colors.accent))
+    end)
+    return marker
+end
+
 function GUI:CreateButton(parent, text, width, height)
     width  = width  or 100
     height = height or 24
 
-    local btn = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    local btn = CreateFrame("Button", nil, parent, "BackdropTemplate")
     btn:SetSize(width, height)
-    btn:SetText(text or "")
+    GUI:StyleControl(btn)
 
-    -- Let skin addon restyle the button
-    local sp = GUI:GetSkinProvider()
-    if sp and sp.Reskin then
-        pcall(sp.Reskin, btn)
+    local label = GUI:CreateText(btn, text or "", GUI.Fonts.size_normal)
+    label:SetPoint("LEFT", btn, "LEFT", 8, 0)
+    label:SetPoint("RIGHT", btn, "RIGHT", -8, 0)
+    label:SetJustifyH("CENTER")
+    label:SetWordWrap(false)
+    btn.text = label
+    btn.SetText = function(_, value) label:SetText(value or "") end
+    btn.GetText = function() return label:GetText() end
+    btn.GetFontString = function() return label end
+
+    local function refresh()
+        local enabled = btn:IsEnabled()
+        local active = btn.isHovered or btn.isPressed
+        local background = not enabled and GUI.Colors.bg
+            or btn.isPressed and GUI.Colors.button_active
+            or btn.isHovered and GUI.Colors.button_hover
+            or GUI.Colors.button
+        GUI:StyleControl(btn, background)
+        btn:SetBackdropBorderColor(unpack(enabled and active and GUI.Colors.border_highlight or GUI.Colors.border))
+        label:SetTextColor(unpack(not enabled and GUI.Colors.disabled or active and GUI.Colors.accent or GUI.Colors.text))
     end
+
+    TrackStyledControl(btn, refresh)
+    refresh()
+    btn:HookScript("OnEnter", function(self)
+        self.isHovered = true
+        refresh()
+    end)
+    btn:HookScript("OnLeave", function(self)
+        self.isHovered = false
+        self.isPressed = false
+        refresh()
+    end)
+    btn:HookScript("OnMouseDown", function(self, button)
+        if button == "LeftButton" then
+            self.isPressed = true
+            refresh()
+        end
+    end)
+    btn:HookScript("OnMouseUp", function(self)
+        self.isPressed = false
+        refresh()
+    end)
+    btn:HookScript("OnEnable", refresh)
+    btn:HookScript("OnDisable", refresh)
 
     return btn
 end
@@ -528,42 +802,51 @@ end
 -- tabs: array of { key, label }
 -- item: { width, height, selected, onClick(key) }
 -------------------------------------------------------------------------------
+-- 中文注释：页签按文字宽度排列，仅用文字和下划线表示选中状态。
 function GUI:CreateTabGroup(parent, tabs, item)
-    local barW = item and item.width or 400
+    local maxBarW = item and item.width or 400
     local barH = item and item.height or 26
     local selected = item and item.selected
     local onClick = item and item.onClick
-    local tabW = barW / #tabs
 
     local bar = CreateFrame("Frame", nil, parent)
+    local buttons = {}
+    local selectedKey
+    local tabWidths = {}
+    local totalWidth = 0
+    local measureText = GUI:CreateText(bar, "", GUI.Fonts.size_normal)
+    for i, td in ipairs(tabs) do
+        measureText:SetText(td.label)
+        local textWidth = measureText:GetStringWidth()
+        local tabWidth = math_max(72, textWidth + 36)
+        tabWidths[i] = tabWidth
+        totalWidth = totalWidth + tabWidth
+    end
+    measureText:SetText("")
+    measureText:Hide()
+    local scale = totalWidth > maxBarW and maxBarW / totalWidth or 1
+    local barW = totalWidth * scale
     bar:SetSize(barW, barH)
 
-    -- Bottom border
-    local barLine = bar:CreateTexture(nil, "ARTWORK")
-    barLine:SetHeight(1)
-    barLine:SetPoint("BOTTOMLEFT", 0, 0)
-    barLine:SetPoint("BOTTOMRIGHT", 0, 0)
-    barLine:SetColorTexture(unpack(GUI.Colors.border))
-
-    local buttons = {}
+    local xOffset = 0
     for i, td in ipairs(tabs) do
+        local tabW = tabWidths[i] * scale
         local btn = CreateFrame("Button", nil, bar)
         btn:SetSize(tabW, barH)
-        btn:SetPoint("LEFT", bar, "LEFT", (i - 1) * tabW, 0)
+        btn:SetPoint("LEFT", bar, "LEFT", xOffset, 0)
+        xOffset = xOffset + tabW
 
         local fs = GUI:CreateText(btn, td.label, GUI.Fonts.size_normal)
         fs:SetPoint("CENTER")
         btn.text = fs
 
-        local selBg = btn:CreateTexture(nil, "BACKGROUND")
-        selBg:SetAllPoints()
-        selBg:SetColorTexture(1, 0.82, 0, 0.15)
-        selBg:Hide()
-        btn.selBg = selBg
-
-        local hoverBg = btn:CreateTexture(nil, "HIGHLIGHT")
-        hoverBg:SetAllPoints()
-        hoverBg:SetColorTexture(1, 1, 1, 0.05)
+        local activeLine = btn:CreateTexture(nil, "ARTWORK")
+        activeLine:SetHeight(2)
+        activeLine:SetPoint("BOTTOMLEFT", 8, 0)
+        activeLine:SetPoint("BOTTOMRIGHT", -8, 0)
+        activeLine:SetColorTexture(unpack(GUI.Colors.accent))
+        activeLine:Hide()
+        btn.activeLine = activeLine
 
         btn.tabKey = td.key
         btn:SetScript("OnClick", function()
@@ -574,12 +857,13 @@ function GUI:CreateTabGroup(parent, tabs, item)
     end
 
     local function Select(key)
+        selectedKey = key
         for _, btn in ipairs(buttons) do
             if btn.tabKey == key then
-                btn.selBg:Show()
+                btn.activeLine:Show()
                 btn.text:SetTextColor(unpack(GUI.Colors.text_highlight))
             else
-                btn.selBg:Hide()
+                btn.activeLine:Hide()
                 btn.text:SetTextColor(unpack(GUI.Colors.text))
             end
         end
@@ -587,24 +871,69 @@ function GUI:CreateTabGroup(parent, tabs, item)
 
     if selected then Select(selected) end
 
-    local result = { frame = bar, buttons = buttons, Select = Select }
-    bar:SetHeight(barH)
-    bar:SetWidth(barW)
+    local result = {
+        frame = bar,
+        buttons = buttons,
+        Select = Select,
+        RefreshAccent = function()
+            local accent = GUI.Colors.accent
+            for _, btn in ipairs(buttons) do
+                btn.activeLine:SetColorTexture(unpack(accent))
+            end
+            if selectedKey then Select(selectedKey) end
+        end,
+    }
     return result
 end
 
-function GUI:CreateCloseButton(parent, onClick)
-    local sp = GUI:GetSkinProvider()
-
-    -- Always create a standard close button first
-    local btn = CreateFrame("Button", nil, parent, "UIPanelCloseButton")
-    if onClick then btn:SetScript("OnClick", onClick) end
-
-    -- Let the skin addon restyle it
-    if sp and sp.ReskinClose then
-        pcall(sp.ReskinClose, btn)
+-- 中文注释：紧凑图标按钮用线条绘制叉号，不依赖字体字形和通用文字按钮的内边距。
+function GUI:CreateRemoveButton(parent, onClick)
+    local button = GUI:CreateButton(parent, "", 24, 24)
+    for _, direction in ipairs({1,-1}) do
+        local line = button:CreateLine(nil,"OVERLAY")
+        line:SetThickness(1.5)
+        line:SetStartPoint("CENTER",-4,-4*direction)
+        line:SetEndPoint("CENTER",4,4*direction)
+        line:SetColorTexture(unpack(GUI.Colors.text))
     end
+    button:HookScript("OnEnter",function(action)
+        GameTooltip:SetOwner(action,"ANCHOR_RIGHT")
+        GameTooltip:SetText(L["Delete"])
+        GameTooltip:Show()
+    end)
+    local function HideHelp(action)
+        if GameTooltip:IsOwned(action) then GameTooltip:Hide() end
+    end
+    button:HookScript("OnLeave",HideHelp)
+    button:HookScript("OnHide",HideHelp)
+    if onClick then button:SetScript("OnClick",onClick) end
+    return button
+end
 
+function GUI:CreateCloseButton(parent, onClick)
+    local btn = CreateFrame("Button", nil, parent, "BackdropTemplate")
+    btn:SetSize(24, 24)
+    GUI:StyleControl(btn, GUI.Colors.header)
+    local icon = btn:CreateFontString(nil, "OVERLAY")
+    icon:SetFont(GUI.Fonts.normal, 17, "OUTLINE")
+    icon:SetPoint("CENTER", 0, 1)
+    icon:SetText("×")
+    icon:SetTextColor(unpack(GUI.Colors.text))
+    btn.icon = icon
+    TrackStyledControl(btn, function()
+        GUI:StyleControl(btn, GUI.Colors.header)
+        icon:SetTextColor(unpack(GUI.Colors.text))
+    end)
+    btn:HookScript("OnEnter", function(self)
+        self:SetBackdropColor(unpack(GUI.Colors.button_hover))
+        self:SetBackdropBorderColor(unpack(GUI.Colors.border_highlight))
+        icon:SetTextColor(unpack(GUI.Colors.accent))
+    end)
+    btn:HookScript("OnLeave", function()
+        GUI:StyleControl(btn, GUI.Colors.header)
+        icon:SetTextColor(unpack(GUI.Colors.text))
+    end)
+    if onClick then btn:SetScript("OnClick", onClick) end
     return btn
 end
 
@@ -642,8 +971,7 @@ function GUI:CreateScrollFrame(parent)
     scrollTrack:SetWidth(SCROLL_TRACK_W)
     scrollTrack:SetPoint("TOPRIGHT", 0, 0)
     scrollTrack:SetPoint("BOTTOMRIGHT", 0, 0)
-    scrollTrack:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8" })
-    scrollTrack:SetBackdropColor(0.12, 0.12, 0.15, 0.4)
+    GUI:StyleControl(scrollTrack, GUI.Colors.popup)
     scrollTrack:Hide()
 
     -- Slider (scrollbar)
@@ -657,11 +985,15 @@ function GUI:CreateScrollFrame(parent)
 
     -- Thumb texture
     local thumb = scrollBar:CreateTexture(nil, "OVERLAY")
-    thumb:SetTexture("Interface\\Buttons\\WHITE8x8")
-    thumb:SetVertexColor(0.40, 0.40, 0.45, 0.8)
+    thumb:SetTexture(WHITE_TEXTURE)
+    thumb:SetVertexColor(unpack(GUI.Colors.accent))
     thumb:SetWidth(SCROLL_TRACK_W)
     thumb:SetHeight(40)
     scrollBar:SetThumbTexture(thumb)
+    TrackStyledControl(scrollBar, function()
+        thumb:SetVertexColor(unpack(GUI.Colors.accent))
+        GUI:StyleControl(scrollTrack, GUI.Colors.popup)
+    end)
 
     -- State
     local scrollOffset = 0
@@ -751,15 +1083,26 @@ end
 -- Divider
 -------------------------------------------------------------------------------
 
-function GUI:CreateDivider(parent, width, height, label, alignLeft)
+-- 中文注释：创建随宽度换行的配置说明组件，返回文字区域供布局按实际高度排布。
+function GUI:CreateDescription(parent, text, width)
+    local description = GUI:CreateText(parent, text, GUI.Fonts.size_normal)
+    description:SetWidth(width)
+    description:SetJustifyH("LEFT")
+    description:SetWordWrap(true)
+    description:SetTextColor(unpack(GUI.Colors.disabled))
+    description:SetSpacing(4)
+    return description
+end
+
+function GUI:CreateDivider(parent, width, height, label, alignLeft, options)
     local container = CreateFrame("Frame", nil, parent)
     container:SetSize(width or 300, height or 20)
+    local text
+    local lines = {}
 
     if alignLeft then
-        local text
         if label then
             text = GUI:CreateText(container, label, GUI.Fonts.size_normal)
-            text:SetTextColor(unpack(GUI.Colors.text_highlight))
             text:SetPoint("LEFT", 0, 0)
         end
         local line = container:CreateTexture(nil, "ARTWORK")
@@ -770,47 +1113,60 @@ function GUI:CreateDivider(parent, width, height, label, alignLeft)
         else
             line:SetPoint("LEFT", 0, 0); line:SetPoint("RIGHT", 0, 0)
         end
-        line:SetColorTexture(1, 1, 1, 1)
-        if line.SetGradient then
-            line:SetGradient("HORIZONTAL", CreateColor(1, 0.82, 0, 1), CreateColor(1, 0.82, 0, 0))
-        end
+        lines[#lines + 1] = line
     else
-        -- Centered text
-        local text
         if label then
             text = GUI:CreateText(container, label, GUI.Fonts.size_normal)
-            text:SetTextColor(unpack(GUI.Colors.text_highlight))
             text:SetPoint("CENTER", 0, 0)
         end
 
-        -- Left gradient line (gold fading in from left → solid near text)
         local ll = container:CreateTexture(nil, "ARTWORK")
-        ll:SetHeight(2)
+        ll:SetHeight(1)
         ll:SetPoint("LEFT", 0, 0)
         if text then
             ll:SetPoint("RIGHT", text, "LEFT", -8, 0)
         else
             ll:SetPoint("RIGHT", container, "CENTER", -2, 0)
         end
-        ll:SetColorTexture(1, 0.82, 0, 1)
-        if ll.SetGradient then
-            ll:SetGradient("HORIZONTAL", CreateColor(1, 0.82, 0, 0), CreateColor(1, 0.82, 0, 0.8))
-        end
 
-        -- Right gradient line (solid near text → gold fading out to right)
         local rl = container:CreateTexture(nil, "ARTWORK")
-        rl:SetHeight(2)
+        rl:SetHeight(1)
         if text then
             rl:SetPoint("LEFT", text, "RIGHT", 8, 0)
         else
             rl:SetPoint("LEFT", container, "CENTER", 2, 0)
         end
         rl:SetPoint("RIGHT", 0, 0)
-        rl:SetColorTexture(1, 0.82, 0, 1)
-        if rl.SetGradient then
-            rl:SetGradient("HORIZONTAL", CreateColor(1, 0.82, 0, 0.8), CreateColor(1, 0.82, 0, 0))
+        lines[#lines + 1] = ll
+        lines[#lines + 1] = rl
+    end
+
+    -- 中文注释：配置章节可选古铜菱形纹饰，其他分隔线仍沿用原有控件风格。
+    if options and options.epic and text and not alignLeft then
+        for _, side in ipairs({"LEFT", "RIGHT"}) do
+            local gem = container:CreateTexture(nil, "ARTWORK")
+            gem:SetTexture(WHITE_TEXTURE)
+            gem:SetSize(4, 4)
+            gem:SetPoint("CENTER", text, side, side == "LEFT" and -12 or 12, 0)
+            gem:SetRotation(math.pi / 4)
+            gem:SetVertexColor(EPIC_LIGHT[1], EPIC_LIGHT[2], EPIC_LIGHT[3], 0.65)
+        end
+        lines[1]:SetPoint("RIGHT", text, "LEFT", -20, 0)
+        lines[2]:SetPoint("LEFT", text, "RIGHT", 20, 0)
+    end
+
+    local function refresh()
+        if text then text:SetTextColor(unpack(GUI.Colors.text_highlight)) end
+        for _, line in ipairs(lines) do
+            if options and options.epic then
+                line:SetColorTexture(EPIC_METAL[1], EPIC_METAL[2], EPIC_METAL[3], 0.36)
+            else
+                line:SetColorTexture(unpack(GUI.Colors.border))
+            end
         end
     end
+    TrackStyledControl(container, refresh)
+    refresh()
     return container
 end
 
@@ -836,6 +1192,7 @@ local function EnsureKeyCaptureFrame()
 end
 
 function GUI:CreateKeybinding(parent, item)
+    GUI:TrackPreviewChanges(item)
     local width = item.width or 200
     local height = item.height or 26
     local emptyText = item.emptyText or "Bindkey"
@@ -964,29 +1321,55 @@ end
 -- Switch
 -------------------------------------------------------------------------------
 
-function GUI:CreateSwitch(parent, item)
-    local container = CreateFrame("Frame", nil, parent)
-    container:SetHeight(26)
+-- 中文注释：配置写回后通知独立预览刷新，仅在用户提交设置时运行，不增加轮询。
+function GUI:TrackPreviewChanges(item)
+    if not item or not item.set or item.hbPreviewTracked then return end
+    item.hbPreviewTracked = true
+    local setter = item.set
+    item.set = function(...)
+        setter(...)
+        local config = addon:GetModule("ConfigFrame", true)
+        if config and config.RefreshPreview then config:RefreshPreview() end
+    end
+end
 
-    local cb = CreateFrame("CheckButton", nil, container, "UICheckButtonTemplate")
-    cb:SetSize(26, 26)
+function GUI:CreateSwitch(parent, item)
+    GUI:TrackPreviewChanges(item)
+    local container = CreateFrame("Frame", nil, parent)
+    container:SetHeight(32)
+
+    -- 中文注释：开关使用金属底座和左右滑块，位置与颜色共同区分开关状态。
+    local cb = CreateFrame("CheckButton", nil, container, "BackdropTemplate")
+    cb:SetSize(40, 22)
+    GUI:StyleControl(cb)
     cb:SetPoint("LEFT", 0, 0)
 
-    local totalW = 26
+    local track = cb:CreateTexture(nil, "BACKGROUND")
+    track:SetTexture(WHITE_TEXTURE)
+    track:SetSize(36, 16)
+    track:SetPoint("CENTER")
+    cb.track = track
+
+    local thumb = cb:CreateTexture(nil, "OVERLAY")
+    thumb:SetTexture(WHITE_TEXTURE)
+    thumb:SetSize(12, 12)
+    cb.thumb = thumb
+
+    local lbl
     if item.label then
-        local lbl = cb.text or _G[cb:GetName() and (cb:GetName() .. "Text") or ""]
-        if not lbl then
-            lbl = GUI:CreateText(container, item.label, GUI.Fonts.size_normal)
-            lbl:SetPoint("LEFT", cb, "RIGHT", 4, 0)
-            lbl:SetTextColor(unpack(GUI.Colors.text))
-        else
-            lbl:SetText(item.label)
-            lbl:SetFontObject(GameFontNormal) -- use default WoW font
-        end
+        lbl = GUI:CreateText(container, item.label, GUI.Fonts.size_normal)
+        lbl:SetPoint("LEFT", cb, "RIGHT", 8, 0)
+        lbl:SetTextColor(unpack(GUI.Colors.text))
         container.label = lbl
-        totalW = 26 + 4 + (lbl.GetStringWidth and lbl:GetStringWidth() or 120)
+        container:SetWidth(48 + (lbl.GetStringWidth and lbl:GetStringWidth() or 120))
+    else
+        container:SetWidth(40)
     end
-    container:SetWidth(totalW)
+
+    -- 中文注释：规则帮助作为开关组件参数，避免配置页重复拼装提示控件。
+    if item.help and container.label then
+        container.helpBtn = GUI:CreateHelpButton(container, container.label, item.help)
+    end
 
     local offValue = item.offValue ~= nil and item.offValue or false
     local onValue  = item.onValue  ~= nil and item.onValue  or true
@@ -999,22 +1382,69 @@ function GUI:CreateSwitch(parent, item)
     local initial = GetCurrentValue()
     cb:SetChecked(initial == onValue)
 
+    local function refresh()
+        local checked = cb:GetChecked()
+        if checked then
+            track:SetColorTexture(GUI.Colors.accent[1], GUI.Colors.accent[2], GUI.Colors.accent[3], 0.72)
+            thumb:ClearAllPoints()
+            thumb:SetPoint("RIGHT", track, "RIGHT", -2, 0)
+        else
+            track:SetColorTexture(0.16, 0.15, 0.13, 1)
+            thumb:ClearAllPoints()
+            thumb:SetPoint("LEFT", track, "LEFT", 2, 0)
+        end
+        -- 中文注释：开启为暖金滑块，关闭为暗银滑块，不使用职业色。
+        if checked then
+            thumb:SetVertexColor(1, 0.85, 0.52, 1)
+        else
+            thumb:SetVertexColor(0.52, 0.51, 0.46, 1)
+        end
+    end
+    TrackStyledControl(cb, refresh)
+    refresh()
+
+    container.LayoutAsRow = function(_, width)
+        container:SetSize(width, 34)
+        cb:ClearAllPoints()
+        cb:SetPoint("RIGHT", container, "RIGHT", -12, 0)
+        if container.label then
+            container.label:ClearAllPoints()
+            container.label:SetPoint("LEFT", container, "LEFT", 12, 0)
+            if container.helpBtn then
+                container.label:SetWidth(math_min(container.label:GetStringWidth(), math_max(24, width - 100)))
+                container.helpBtn:ClearAllPoints()
+                container.helpBtn:SetPoint("LEFT", container.label, "RIGHT", 4, 0)
+            else
+                container.label:SetPoint("RIGHT", cb, "LEFT", -12, 0)
+            end
+            container.label:SetJustifyH("LEFT")
+            container.label:SetWordWrap(false)
+        end
+    end
+
     cb:SetScript("OnClick", function(self)
         local checked = self:GetChecked()
         local nv = checked and onValue or offValue
+        refresh()
         if item.set then item.set(nv) end
         if item.onChange then item.onChange(self, nv) end
     end)
 
-    -- Skin the checkbox if provider available
-    local sp = GUI:GetSkinProvider()
-    if sp and sp.ReskinCheck then
-        pcall(sp.ReskinCheck, cb)
-    end
+    cb:HookScript("OnEnter", function()
+        if container.label then
+            container.label:SetTextColor(unpack(GUI.Colors.text_highlight))
+        end
+    end)
+    cb:HookScript("OnLeave", function()
+        if container.label then
+            container.label:SetTextColor(unpack(GUI.Colors.text))
+        end
+    end)
 
     container.switch = cb
     container.SetValue = function(_, v)
         cb:SetChecked(v == onValue)
+        refresh()
     end
     container.GetValue = function() return GetCurrentValue() end
     return container
@@ -1025,6 +1455,7 @@ end
 -------------------------------------------------------------------------------
 
 function GUI:CreateInput(parent, item)
+    GUI:TrackPreviewChanges(item)
     local width  = item.width  or 180
     local height = item.height or 26
 
@@ -1053,23 +1484,13 @@ function GUI:CreateInput(parent, item)
     eb:SetTextInsets(8, 8, 0, 0)
     eb:SetTextColor(unpack(GUI.Colors.text))
 
-    local sp = GUI:GetSkinProvider()
-    if sp and sp.ReskinEditBox then
-        pcall(sp.ReskinEditBox, eb)
-    elseif GUI.isSkinEnabled then
-        eb:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8" })
-        eb:SetBackdropColor(0.05, 0.05, 0.05, 1)
-        GUI:CreateBorder(eb, unpack(GUI.Colors.border))
-    else
-        eb:SetBackdrop({
-            bgFile  = "Interface\\Tooltips\\UI-Tooltip-Background",
-            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-            tile = true, tileSize = 16, edgeSize = 16,
-            insets = { left = 4, right = 4, top = 4, bottom = 4 },
-        })
-        eb:SetBackdropColor(0, 0, 0, 0.7)
-        eb:SetBackdropBorderColor(0.6, 0.6, 0.6, 1)
+    GUI:StyleControl(eb)
+    local function refreshInputStyle()
+        local focused = eb:HasFocus()
+        GUI:StyleControl(eb, focused and GUI.Colors.button_hover or GUI.Colors.button)
+        eb:SetBackdropBorderColor(unpack(focused and GUI.Colors.border_highlight or GUI.Colors.border))
     end
+    TrackStyledControl(eb, refreshInputStyle)
 
     -- Parent to container (not eb) so EditBox doesn't eat mouse events
     local confirmBtn = GUI:CreateButton(container, OKAY, 50, height - 4)
@@ -1098,20 +1519,12 @@ function GUI:CreateInput(parent, item)
 
     eb:SetScript("OnEditFocusGained", function(self)
         confirmed = false
-        if GUI.isSkinEnabled then
-            GUI:SetBorderColor(self, unpack(GUI.Colors.border_highlight))
-        else
-            self:SetBackdropBorderColor(unpack(GUI.Colors.border_highlight))
-        end
+        refreshInputStyle()
         self:SetTextInsets(8, 58, 0, 0)
         confirmBtn:Show()
     end)
     eb:SetScript("OnEditFocusLost", function(self)
-        if GUI.isSkinEnabled then
-            GUI:SetBorderColor(self, unpack(GUI.Colors.border))
-        else
-            self:SetBackdropBorderColor(0.6, 0.6, 0.6, 1)
-        end
+        refreshInputStyle()
         self:SetTextInsets(8, 8, 0, 0)
         -- Delay hide so that button's OnMouseDown/OnClick can fire first
         C_Timer.After(0.05, function()
@@ -1146,6 +1559,7 @@ end
 ---@param item table
 ---@return Frame
 function GUI:CreateIconInput(parent, item)
+    GUI:TrackPreviewChanges(item)
     local pickerWidth = 30
     local pickerGap = 6
     local requestedWidth = item.width or 180
@@ -1248,6 +1662,7 @@ function GUI:CreateIconInput(parent, item)
     container:SetWidth(widget:GetWidth() + pickerGap + pickerWidth)
     container.editbox = widget.editbox
     container.pickerButton = pickerBtn
+    container.inputWidget = widget
 
     container.GetRawValue = function()
         return state.raw
@@ -1274,6 +1689,7 @@ end
 ---@param item { label:string|nil, width:number|nil, height:number|nil, get:fun():string|nil, set:fun(v:string)|nil, validate:fun(v:string):boolean|string|nil }
 ---@return Frame container
 function GUI:CreateMultiLineInput(parent, item)
+    GUI:TrackPreviewChanges(item)
     local width  = item.width  or 400
     local height = item.height or 180 -- ~10 lines
 
@@ -1294,23 +1710,7 @@ function GUI:CreateMultiLineInput(parent, item)
     box:SetPoint("TOPLEFT", 0, -labelH)
     box:SetSize(width, height - labelH)
 
-    local sp = GUI:GetSkinProvider()
-    if sp and sp.CreateBDFrame then
-        pcall(sp.CreateBDFrame, box, 0.05)
-    elseif GUI.isSkinEnabled then
-        box:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8" })
-        box:SetBackdropColor(0.05, 0.05, 0.05, 1)
-        GUI:CreateBorder(box, unpack(GUI.Colors.border))
-    else
-        box:SetBackdrop({
-            bgFile  = "Interface\\Tooltips\\UI-Tooltip-Background",
-            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-            tile = true, tileSize = 16, edgeSize = 16,
-            insets = { left = 4, right = 4, top = 4, bottom = 4 },
-        })
-        box:SetBackdropColor(0, 0, 0, 0.7)
-        box:SetBackdropBorderColor(0.6, 0.6, 0.6, 1)
-    end
+    GUI:StyleControl(box)
 
     -- Use Blizzard InputScrollFrameTemplate: handles click-anywhere-to-focus,
     -- auto-scroll on cursor move, and proper content height management.
@@ -1334,6 +1734,12 @@ function GUI:CreateMultiLineInput(parent, item)
     eb:SetTextColor(unpack(GUI.Colors.text))
     eb:SetWidth(width - 18)
     eb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    local function refreshMultiLineStyle()
+        local focused = eb:HasFocus()
+        GUI:StyleControl(box, focused and GUI.Colors.button_hover or GUI.Colors.button)
+        box:SetBackdropBorderColor(unpack(focused and GUI.Colors.border_highlight or GUI.Colors.border))
+    end
+    TrackStyledControl(box, refreshMultiLineStyle)
 
     -- Confirm button (inside box, bottom-right, shown on focus)
     local confirmBtn = GUI:CreateButton(box, OKAY, 60, 20)
@@ -1347,19 +1753,11 @@ function GUI:CreateMultiLineInput(parent, item)
     confirmBtn:SetScript("OnClick", doConfirm)
 
     eb:HookScript("OnEditFocusGained", function()
-        if GUI.isSkinEnabled then
-            GUI:SetBorderColor(box, unpack(GUI.Colors.border_highlight))
-        else
-            box:SetBackdropBorderColor(unpack(GUI.Colors.border_highlight))
-        end
+        refreshMultiLineStyle()
         confirmBtn:Show()
     end)
     eb:HookScript("OnEditFocusLost", function(self)
-        if GUI.isSkinEnabled then
-            GUI:SetBorderColor(box, unpack(GUI.Colors.border))
-        else
-            box:SetBackdropBorderColor(0.6, 0.6, 0.6, 1)
-        end
+        refreshMultiLineStyle()
         confirmBtn:Hide()
         local text = self:GetText()
         if item.validate then
@@ -1382,6 +1780,7 @@ end
 -------------------------------------------------------------------------------
 
 function GUI:CreateSlider(parent, item)
+    GUI:TrackPreviewChanges(item)
     local width  = item.width or 180
     local sliderH = 16
     local totalH  = 56
@@ -1389,8 +1788,9 @@ function GUI:CreateSlider(parent, item)
     local container = CreateFrame("Frame", nil, parent)
     container:SetSize(width, totalH)
 
+    local lbl
     if item.label then
-        local lbl = GUI:CreateText(container, item.label, GUI.Fonts.size_normal)
+        lbl = GUI:CreateText(container, item.label, GUI.Fonts.size_normal)
         lbl:SetPoint("TOPLEFT", 0, 0)
         lbl:SetTextColor(unpack(GUI.Colors.text))
         container.label = lbl
@@ -1404,36 +1804,45 @@ function GUI:CreateSlider(parent, item)
     slider:SetValueStep(item.step or 1)
     slider:SetObeyStepOnDrag(true)
 
-    if GUI.isSkinEnabled then
-        slider:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8" })
-        slider:SetBackdropColor(0.15, 0.15, 0.15, 1)
-        GUI:CreateBorder(slider, unpack(GUI.Colors.border))
-        local t = slider:CreateTexture(nil, "OVERLAY")
-        t:SetSize(12, sliderH)
-        t:SetColorTexture(unpack(GUI.Colors.border_highlight))
-        slider:SetThumbTexture(t)
-    else
-        slider:SetBackdrop({
-            bgFile   = "Interface\\Buttons\\UI-SliderBar-Background",
-            edgeFile = "Interface\\Buttons\\UI-SliderBar-Border",
-            tile = true, tileSize = 8, edgeSize = 8,
-            insets = { left = 3, right = 3, top = 6, bottom = 6 },
-        })
-        slider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+    local track = slider:CreateTexture(nil, "BACKGROUND")
+    track:SetTexture(WHITE_TEXTURE)
+    track:SetHeight(3)
+    track:SetPoint("LEFT", slider, "LEFT", 0, 0)
+    track:SetPoint("RIGHT", slider, "RIGHT", 0, 0)
+    track:SetVertexColor(unpack(GUI.Colors.border))
+    local fill = slider:CreateTexture(nil, "ARTWORK")
+    fill:SetTexture(WHITE_TEXTURE)
+    fill:SetHeight(3)
+    fill:SetPoint("LEFT", track, "LEFT", 0, 0)
+    fill:SetVertexColor(unpack(GUI.Colors.accent))
+    local thumb = slider:CreateTexture(nil, "OVERLAY")
+    thumb:SetTexture(WHITE_TEXTURE)
+    thumb:SetSize(12, 12)
+    slider:SetThumbTexture(thumb)
+
+    local function refreshTrack(value)
+        local minValue, maxValue = slider:GetMinMaxValues()
+        local range = maxValue - minValue
+        local progress = range > 0 and math_max(0, math_min(1, (value - minValue) / range)) or 0
+        if progress > 0 then
+            fill:SetWidth(track:GetWidth() * progress)
+            fill:Show()
+        else
+            fill:Hide()
+        end
+        fill:SetVertexColor(unpack(GUI.Colors.accent))
+        thumb:SetVertexColor(unpack(GUI.Colors.accent))
     end
+    TrackStyledControl(slider, function() refreshTrack(slider:GetValue()) end)
+    slider:SetScript("OnSizeChanged", function()
+        refreshTrack(slider:GetValue())
+    end)
 
     -- 可直接输入数值的 EditBox（替代只读 valText）
     local ebW = 56
     local ebH = 16
-    local eb
-    if GUI.isSkinEnabled then
-        eb = CreateFrame("EditBox", nil, container, "BackdropTemplate")
-        eb:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8" })
-        eb:SetBackdropColor(0.15, 0.15, 0.15, 1)
-        GUI:CreateBorder(eb, unpack(GUI.Colors.border))
-    else
-        eb = CreateFrame("EditBox", nil, container, "InputBoxTemplate")
-    end
+    local eb = CreateFrame("EditBox", nil, container, "BackdropTemplate")
+    GUI:StyleControl(eb)
     eb:SetSize(ebW, ebH)
     eb:SetPoint("TOP", slider, "BOTTOM", 0, -1)
     eb:SetAutoFocus(false)
@@ -1446,14 +1855,12 @@ function GUI:CreateSlider(parent, item)
     eb:SetTextColor(unpack(GUI.Colors.text))
 
     eb:SetScript("OnEditFocusGained", function(self)
-        if GUI.isSkinEnabled then
-            GUI:SetBorderColor(self, unpack(GUI.Colors.border_highlight))
-        end
+        GUI:StyleControl(self, GUI.Colors.button_hover)
+        self:SetBackdropBorderColor(unpack(GUI.Colors.border_highlight))
     end)
     eb:SetScript("OnEditFocusLost", function(self)
-        if GUI.isSkinEnabled then
-            GUI:SetBorderColor(self, unpack(GUI.Colors.border))
-        end
+        GUI:StyleControl(self, GUI.Colors.button)
+        self:SetBackdropBorderColor(unpack(GUI.Colors.border))
         -- 失焦时应用输入的值
         local v = tonumber(self:GetText())
         if v then
@@ -1472,6 +1879,11 @@ function GUI:CreateSlider(parent, item)
     eb:SetScript("OnEnterPressed", function(self)
         self:ClearFocus()
     end)
+    TrackStyledControl(eb, function()
+        local focused = eb:HasFocus()
+        GUI:StyleControl(eb, focused and GUI.Colors.button_hover or GUI.Colors.button)
+        eb:SetBackdropBorderColor(unpack(focused and GUI.Colors.border_highlight or GUI.Colors.border))
+    end)
 
     -- eb 顶部在 slider 底部偏移 -1，高度 ebH，故 eb 中心 y = -(1 + ebH/2)
     local ebCenterY = -(1 + ebH / 2)
@@ -1482,8 +1894,37 @@ function GUI:CreateSlider(parent, item)
     maxText:SetPoint("RIGHT", slider, "BOTTOMRIGHT", 0, ebCenterY)
     maxText:SetTextColor(unpack(GUI.Colors.disabled))
 
+    -- 中文注释：把滑块重排为参考界面中的标签、轨道和数值输入同一行。
+    container.LayoutAsRow = function(_, rowWidth)
+        local labelWidth = lbl and math_min(220, math_max(130, rowWidth * 0.32)) or 0
+        local inputWidth = ebW
+        local controlGap = lbl and 18 or 0
+        local sliderWidth = math_max(80, rowWidth - labelWidth - inputWidth - controlGap - 14)
+        container:SetSize(rowWidth, 42)
+
+        if lbl then
+            lbl:ClearAllPoints()
+            lbl:SetPoint("LEFT", container, "LEFT", 12, 0)
+            lbl:SetWidth(labelWidth - 12)
+            lbl:SetJustifyH("LEFT")
+            lbl:SetWordWrap(false)
+        end
+
+        slider:ClearAllPoints()
+        slider:SetWidth(sliderWidth)
+        slider:SetPoint("LEFT", container, "LEFT", labelWidth + controlGap, 0)
+        eb:ClearAllPoints()
+        eb:SetWidth(inputWidth)
+        eb:SetPoint("LEFT", slider, "RIGHT", 8, 0)
+        minText:ClearAllPoints()
+        minText:SetPoint("TOPLEFT", slider, "BOTTOMLEFT", 0, -2)
+        maxText:ClearAllPoints()
+        maxText:SetPoint("TOPRIGHT", slider, "BOTTOMRIGHT", 0, -2)
+    end
+
     slider:SetScript("OnValueChanged", function(_, value)
         value = math_floor(value + 0.5)
+        refreshTrack(value)
         eb:SetText(tostring(value))
         if item.set then item.set(value) end
         if item.onChange then item.onChange(slider, value) end
@@ -1512,6 +1953,8 @@ function GUI:OpenDropdown(anchor, options)
             text = opt.text,
             disabled = opt.disabled,
             func = opt.func,
+            -- 中文注释：保留子菜单数据，让普通下拉入口也支持内置分类等多级选项。
+            children = opt.children,
         })
     end
     self:OpenCascadingMenu(anchor, items)
@@ -1582,30 +2025,14 @@ local function GetMenuWidth(items, minWidth)
 end
 
 local function CreateMenuFrame(width, height)
-    local sp = GUI:GetSkinProvider()
     local frame = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
     frame:SetFrameStrata("FULLSCREEN_DIALOG")
     frame:SetClampedToScreen(true)
     frame:SetSize(width, height)
-
-    if sp and sp.CreateBDFrame then
-        pcall(sp.CreateBDFrame, frame, 0.9, true)
-    elseif GUI.isSkinEnabled then
-        frame:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8" })
-        frame:SetBackdropColor(0.08, 0.08, 0.08, 0.95)
-        GUI:CreateBorder(frame, unpack(GUI.Colors.border))
-    else
-        frame:SetBackdrop({
-            bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-            tile = true, tileSize = 16, edgeSize = 16,
-            insets = { left = 4, right = 4, top = 4, bottom = 4 },
-        })
-        frame:SetBackdropColor(0.08, 0.08, 0.08, 0.95)
-        frame:SetBackdropBorderColor(0.6, 0.6, 0.6, 1)
-    end
+    GUI:StyleControl(frame, GUI.Colors.popup)
 
     frame.buttons = {}
+    TrackStyledControl(frame, function() GUI:StyleControl(frame, GUI.Colors.popup) end)
     return frame
 end
 
@@ -1632,8 +2059,8 @@ local function CreateMenuButton(menu, width, itemHeight)
 
     local highlight = button:CreateTexture(nil, "HIGHLIGHT")
     highlight:SetAllPoints()
-    highlight:SetTexture("Interface\\Buttons\\WHITE8x8")
-    highlight:SetVertexColor(1, 1, 1, 0.08)
+    highlight:SetTexture(WHITE_TEXTURE)
+    highlight:SetVertexColor(GUI.Colors.accent[1], GUI.Colors.accent[2], GUI.Colors.accent[3], 0.12)
 
     local text = button:CreateFontString(nil, "OVERLAY")
     text:SetFont(GUI.Fonts.normal, GUI.Fonts.size_normal, "")
@@ -1650,6 +2077,10 @@ local function CreateMenuButton(menu, width, itemHeight)
     arrow:SetText(">")
     arrow:Hide()
     button.arrow = arrow
+
+    TrackStyledControl(button, function()
+        highlight:SetVertexColor(GUI.Colors.accent[1], GUI.Colors.accent[2], GUI.Colors.accent[3], 0.12)
+    end)
 
     return button
 end
@@ -1765,6 +2196,7 @@ CloseActiveDropdown = function()
 end
 
 function GUI:CreateDropdown(parent, item)
+    GUI:TrackPreviewChanges(item)
     local width = item.width or 180
     local btnH = item.height or 26
 
@@ -1797,24 +2229,7 @@ function GUI:CreateDropdown(parent, item)
     btn:SetSize(width, btnH)
     btn:SetPoint("LEFT", ddX, 0)
 
-    local sp = GUI:GetSkinProvider()
-
-    if sp and sp.CreateBDFrame then
-        pcall(sp.CreateBDFrame, btn, 0.05, true)
-    elseif GUI.isSkinEnabled then
-        btn:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8" })
-        btn:SetBackdropColor(0.05, 0.05, 0.05, 1)
-        GUI:CreateBorder(btn, unpack(GUI.Colors.border))
-    else
-        btn:SetBackdrop({
-            bgFile  = "Interface\\Tooltips\\UI-Tooltip-Background",
-            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-            tile = true, tileSize = 16, edgeSize = 16,
-            insets = { left = 4, right = 4, top = 4, bottom = 4 },
-        })
-        btn:SetBackdropColor(0, 0, 0, 0.7)
-        btn:SetBackdropBorderColor(0.6, 0.6, 0.6, 1)
-    end
+    GUI:StyleControl(btn)
 
     -- Selected text
     local text = btn:CreateFontString(nil, "OVERLAY")
@@ -1829,25 +2244,26 @@ function GUI:CreateDropdown(parent, item)
     local arrow = btn:CreateFontString(nil, "OVERLAY")
     arrow:SetFont(GUI.Fonts.normal, GUI.Fonts.size_normal, "")
     arrow:SetPoint("RIGHT", -6, 0)
-    arrow:SetTextColor(0.7, 0.7, 0.7, 1)
+    arrow:SetTextColor(unpack(GUI.Colors.disabled))
     arrow:SetText("▼")
+
+    local function refreshButton()
+        local active = btn.isDropdownOpen
+        GUI:StyleControl(btn, active and GUI.Colors.button_hover or GUI.Colors.button)
+        btn:SetBackdropBorderColor(unpack(active and GUI.Colors.border_highlight or GUI.Colors.border))
+        arrow:SetTextColor(unpack(active and GUI.Colors.accent or GUI.Colors.disabled))
+    end
+    TrackStyledControl(btn, refreshButton)
 
     -- Hover highlight
     btn:SetScript("OnEnter", function(self)
-        if GUI.isSkinEnabled then
-            if self.bg then self.bg:SetBackdropColor(0.15, 0.15, 0.15, 1) end
-        else
-            self:SetBackdropColor(0.15, 0.15, 0.15, 0.9)
-        end
-        arrow:SetTextColor(1, 1, 1, 1)
+        if not self:IsEnabled() then return end
+        self:SetBackdropColor(unpack(GUI.Colors.button_hover))
+        self:SetBackdropBorderColor(unpack(GUI.Colors.border_highlight))
+        arrow:SetTextColor(unpack(GUI.Colors.accent))
     end)
     btn:SetScript("OnLeave", function(self)
-        if GUI.isSkinEnabled then
-            if self.bg then self.bg:SetBackdropColor(0.05, 0.05, 0.05, 1) end
-        else
-            self:SetBackdropColor(0, 0, 0, 0.7)
-        end
-        arrow:SetTextColor(0.7, 0.7, 0.7, 1)
+        refreshButton()
     end)
 
     -- Helper: resolve display text for a value
@@ -1882,22 +2298,8 @@ function GUI:CreateDropdown(parent, item)
             listFrame:SetFrameStrata("FULLSCREEN_DIALOG")
             listFrame:SetClampedToScreen(true)
 
-            if sp and sp.CreateBDFrame then
-                pcall(sp.CreateBDFrame, listFrame, 0.9, true)
-            elseif GUI.isSkinEnabled then
-                listFrame:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8" })
-                listFrame:SetBackdropColor(0.08, 0.08, 0.08, 0.95)
-                GUI:CreateBorder(listFrame, unpack(GUI.Colors.border))
-            else
-                listFrame:SetBackdrop({
-                    bgFile  = "Interface\\Tooltips\\UI-Tooltip-Background",
-                    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-                    tile = true, tileSize = 16, edgeSize = 16,
-                    insets = { left = 4, right = 4, top = 4, bottom = 4 },
-                })
-                listFrame:SetBackdropColor(0.08, 0.08, 0.08, 0.95)
-                listFrame:SetBackdropBorderColor(0.6, 0.6, 0.6, 1)
-            end
+            GUI:StyleControl(listFrame, GUI.Colors.popup)
+            TrackStyledControl(listFrame, function() GUI:StyleControl(listFrame, GUI.Colors.popup) end)
         end
 
         -- Clear old option buttons
@@ -1925,15 +2327,25 @@ function GUI:CreateDropdown(parent, item)
             oText:SetTextColor(unpack(GUI.Colors.text))
             oText:SetText(o.text)
 
-            -- Highlight selected
-            if o.value == selectedValue then
-                oText:SetTextColor(unpack(GUI.Colors.text_highlight))
+            local isSelected = o.value == selectedValue
+            local selectedBg = ob:CreateTexture(nil, "BACKGROUND")
+            selectedBg:SetAllPoints()
+            selectedBg:SetTexture(WHITE_TEXTURE)
+            selectedBg:SetVertexColor(GUI.Colors.accent[1], GUI.Colors.accent[2], GUI.Colors.accent[3], isSelected and 0.14 or 0)
+            if isSelected then
+                oText:SetTextColor(unpack(GUI.Colors.accent))
             end
 
             local hl = ob:CreateTexture(nil, "HIGHLIGHT")
             hl:SetAllPoints()
-            hl:SetTexture("Interface\\Buttons\\WHITE8x8")
-            hl:SetVertexColor(1, 1, 1, 0.1)
+            hl:SetTexture(WHITE_TEXTURE)
+            hl:SetVertexColor(GUI.Colors.accent[1], GUI.Colors.accent[2], GUI.Colors.accent[3], 0.09)
+
+            TrackStyledControl(ob, function()
+                selectedBg:SetVertexColor(GUI.Colors.accent[1], GUI.Colors.accent[2], GUI.Colors.accent[3], isSelected and 0.14 or 0)
+                hl:SetVertexColor(GUI.Colors.accent[1], GUI.Colors.accent[2], GUI.Colors.accent[3], 0.09)
+                oText:SetTextColor(unpack(isSelected and GUI.Colors.accent or GUI.Colors.text))
+            end)
 
             ob:SetScript("OnClick", function()
                 selectedValue = o.value
@@ -1950,6 +2362,15 @@ function GUI:CreateDropdown(parent, item)
         listFrame:SetScript("OnShow", function(self)
             CloseActiveDropdown()
             _activeDropdownList = self
+            btn.isDropdownOpen = true
+            refreshButton()
+        end)
+        listFrame:SetScript("OnHide", function(self)
+            if _activeDropdownList == self then
+                _activeDropdownList = nil
+            end
+            btn.isDropdownOpen = false
+            refreshButton()
         end)
 
         listFrame:Show()
@@ -1958,7 +2379,6 @@ function GUI:CreateDropdown(parent, item)
     btn:SetScript("OnClick", function()
         if listFrame and listFrame:IsShown() then
             listFrame:Hide()
-            _activeDropdownList = nil
         else
             BuildList()
         end

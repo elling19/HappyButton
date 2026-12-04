@@ -32,13 +32,15 @@ local C_Timer = C_Timer
 -------------------------------------------------------------------------------
 -- Constants
 -------------------------------------------------------------------------------
-local FRAME_WIDTH  = 930
-local FRAME_HEIGHT = 600
-local LEFT_WIDTH   = 220
-local TREE_NODE_H  = 26
-local TAB_HEIGHT   = 30
-local PADDING      = 10
-local INDENT       = 20
+local FRAME_WIDTH  = 1080
+local FRAME_HEIGHT = 720
+local LEFT_WIDTH   = 250
+-- 中文注释：顶部只保留当前元素名称，压缩横幅以增加正文可用空间。
+local HEADER_HEIGHT = 64
+local TREE_NODE_H  = 32
+local TAB_HEIGHT   = 44
+local PADDING      = 14
+local INDENT       = 22
 
 local DEFAULT_ICON = 134400 -- Interface\Icons\INV_Misc_QuestionMark
 
@@ -80,34 +82,33 @@ end
 -- Tab definitions per element type
 local TAB_DEFS = {
     [const.ELEMENT_TYPE.BAR] = {
-        { key = "settings", label = L["Settings"] },
-        { key = "display",  label = L["Display"] },
-        { key = "text",     label = L["Text"] },
-        { key = "create",   label = L["Create"] },
+        { key = "settings", label = L["Button Content"] },
+        { key = "appearance", label = L["Appearance"] },
+        { key = "display", label = L["Display Rules"] },
     },
     [const.ELEMENT_TYPE.ITEM] = {
-        { key = "settings", label = L["Settings"] },
+        { key = "settings", label = L["Button Content"] },
         { key = "bindkey",  label = L["Bindkey Settings"] },
-        { key = "display",  label = L["Display"] },
-        { key = "text",     label = L["Text"] },
+        { key = "appearance", label = L["Appearance"] },
+        { key = "display", label = L["Display Rules"] },
     },
     [const.ELEMENT_TYPE.ITEM_GROUP] = {
-        { key = "settings", label = L["Settings"] },
+        { key = "settings", label = L["Button Content"] },
         { key = "bindkey",  label = L["Bindkey Settings"] },
-        { key = "display",  label = L["Display"] },
-        { key = "text",     label = L["Text"] },
+        { key = "appearance", label = L["Appearance"] },
+        { key = "display", label = L["Display Rules"] },
     },
     [const.ELEMENT_TYPE.SCRIPT] = {
-        { key = "settings", label = L["Settings"] },
-        { key = "display",  label = L["Display"] },
-        { key = "text",     label = L["Text"] },
-        { key = "event",    label = L["Event Settings"] },
+        { key = "settings", label = L["Button Content"] },
+        { key = "appearance", label = L["Appearance"] },
+        { key = "display", label = L["Display Rules"] },
+        { key = "event",    label = L["Advanced Events"] },
     },
     [const.ELEMENT_TYPE.MACRO] = {
-        { key = "settings", label = L["Settings"] },
+        { key = "settings", label = L["Button Content"] },
         { key = "bindkey",  label = L["Bindkey Settings"] },
-        { key = "display",  label = L["Display"] },
-        { key = "text",     label = L["Text"] },
+        { key = "appearance", label = L["Appearance"] },
+        { key = "display", label = L["Display Rules"] },
     },
 }
 
@@ -116,16 +117,20 @@ local function GetTabsForElement(eleConfig)
     local baseTabs = TAB_DEFS[eleConfig.type]
     if not baseTabs then return nil end
 
+    -- 中文注释：内置列表的事件由程序维护，不提供高级事件编辑页。
+    if eleConfig.type == const.ELEMENT_TYPE.SCRIPT and eleConfig.extraAttr and eleConfig.extraAttr.builtinId then
+        return {baseTabs[1], baseTabs[2], baseTabs[3]}
+    end
+
     -- BAR 默认无绑定页，只有开启 flyout 时才开放绑定页。
     if eleConfig.type ~= const.ELEMENT_TYPE.BAR then
         return baseTabs
     end
 
     local tabs = {
-        { key = "settings", label = L["Settings"] },
-        { key = "display",  label = L["Display"] },
-        { key = "text",     label = L["Text"] },
-        { key = "create",   label = L["Create"] },
+        { key = "settings", label = L["Button Content"] },
+        { key = "appearance", label = L["Appearance"] },
+        { key = "display", label = L["Display Rules"] },
     }
     if eleConfig.flyout == true then
         table.insert(tabs, 2, { key = "bindkey", label = L["Bindkey Settings"] })
@@ -141,6 +146,19 @@ local function HasTab(tabs, key)
         end
     end
     return false
+end
+
+-- 中文注释：将元素类型转换成主面板标题可用的本地化名称。
+local function GetElementTypeLabel(eleConfig)
+    if not eleConfig then return "" end
+    local labels = {
+        [const.ELEMENT_TYPE.BAR] = L["Button Bar"],
+        [const.ELEMENT_TYPE.ITEM] = L["Item"],
+        [const.ELEMENT_TYPE.ITEM_GROUP] = L["ItemGroup"],
+        [const.ELEMENT_TYPE.SCRIPT] = L["Script"],
+        [const.ELEMENT_TYPE.MACRO] = L["Macro"],
+    }
+    return labels[eleConfig.type] or L["Element"]
 end
 
 -------------------------------------------------------------------------------
@@ -206,6 +224,7 @@ StaticPopupDialogs["HAPPYBUTTON_CONFIRM_IMPORT_OVERWRITE"] = {
 -------------------------------------------------------------------------------
 
 function CF:CreateMainFrame()
+    GUI:RefreshTheme()
     local f = CreateFrame("Frame", "HappyButtonConfigFrame", UIParent, "BackdropTemplate")
     f:SetSize(FRAME_WIDTH, FRAME_HEIGHT)
     f:SetPoint("CENTER")
@@ -219,84 +238,17 @@ function CF:CreateMainFrame()
     f:SetScript("OnDragStop", function() f:StopMovingOrSizing() end)
     f:SetResizable(true)
     if f.SetResizeBounds then
-        f:SetResizeBounds(700, 450, 1400, 900)
+        f:SetResizeBounds(820, 560, 1600, 1000)
     end
     f:Hide()
     tinsert(UISpecialFrames, "HappyButtonConfigFrame")
 
-    -- Backdrop
+    -- 中文注释：细石纹承托窗口，设置行与凹陷控件提供清晰的阅读层次。
     GUI:StyleFrame(f, true)
+    self.backgroundArt = GUI:CreateSettingsIllustration(f)
+    -- 中文注释：古铜书角仅装饰窗口外缘，不改变共享控件样式或交互区域。
+    self.epicTrim = GUI:CreateEpicFrameTrim(f)
 
-    -- Frame title
-    if not GUI.isSkinEnabled and f.nativeBg then
-        -- Native: title in NineSlice header
-        local titleText = f.nativeBg:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        titleText:SetPoint("TOP", f.nativeBg, "TOP", 0, -5)
-        titleText:SetText("HappyButton")
-        self.titleText = titleText
-    end
-
-    -- Tab bar (full width, contains tabs only; native: below NineSlice header)
-    local tabBar = CreateFrame("Frame", nil, f)
-    tabBar:SetHeight(TAB_HEIGHT)
-    if GUI.isSkinEnabled then
-        tabBar:SetPoint("TOPLEFT", 0, 0)
-        tabBar:SetPoint("TOPRIGHT", 0, 0)
-    else
-        tabBar:SetPoint("TOPLEFT", 4, -22)
-        tabBar:SetPoint("TOPRIGHT", -4, -22)
-    end
-    tabBar:EnableMouse(true)
-    tabBar:RegisterForDrag("LeftButton")
-    tabBar:SetScript("OnDragStart", function() f:StartMoving() end)
-    tabBar:SetScript("OnDragStop", function() f:StopMovingOrSizing() end)
-
-    -- Tab bar bg
-    local tabBg = tabBar:CreateTexture(nil, "BACKGROUND")
-    tabBg:SetAllPoints()
-    if GUI.isSkinEnabled then
-        tabBg:SetColorTexture(unpack(GUI.Colors.header))
-    else
-        tabBg:SetTexture("Interface\\FrameGeneral\\UI-Background-Rock")
-        tabBg:SetHorizTile(true)
-        tabBg:SetVertTile(true)
-        tabBg:SetVertexColor(0.5, 0.5, 0.5, 1)
-    end
-
-    -- Tab separator (bottom line)
-    local tabSep = tabBar:CreateTexture(nil, "OVERLAY")
-    tabSep:SetHeight(GUI.isSkinEnabled and (GUI.mult or 1) or 1)
-    tabSep:SetPoint("BOTTOMLEFT", 0, 0)
-    tabSep:SetPoint("BOTTOMRIGHT", 0, 0)
-    if GUI.isSkinEnabled then
-        tabSep:SetColorTexture(0, 0, 0, 1)
-    else
-        tabSep:SetColorTexture(0.3, 0.3, 0.3, 1)
-    end
-
-    -- Close button
-    local closeBtn = GUI:CreateCloseButton(f, function() f:Hide() end)
-    closeBtn:SetPoint("TOPRIGHT", f, "TOPRIGHT", -2, -2)
-
-    self.tabBar = tabBar
-
-    -- Add Bar button and Import button (left portion of tab bar)
-    local halfW = (LEFT_WIDTH - 30) / 2
-    local addBtn = GUI:CreateButton(tabBar, "+ " .. L["New Bar"], halfW, 24)
-    addBtn:SetPoint("LEFT", tabBar, "LEFT", 10, 0)
-    addBtn:SetScript("OnClick", function()
-        CF:OnAddBar()
-    end)
-    self.addBarBtn = addBtn
-
-    local importBtn = GUI:CreateButton(tabBar, L["Import"], halfW, 24)
-    importBtn:SetPoint("LEFT", addBtn, "RIGHT", 10, 0)
-    importBtn:SetScript("OnClick", function()
-        CF:ShowImportView()
-    end)
-    self.importBtn = importBtn
-
-    -- Resize grip
     local grip = CreateFrame("Button", nil, f)
     grip:SetSize(16, 16)
     grip:SetPoint("BOTTOMRIGHT", -2, 2)
@@ -309,11 +261,8 @@ function CF:CreateMainFrame()
         CF:OnResize()
     end)
 
-    -- Left panel
-    self:CreateLeftPanel(f, tabBar)
-
-    -- Right panel
-    self:CreateRightPanel(f, tabBar)
+    self:CreateLeftPanel(f)
+    self:CreateRightPanel(f)
 
     -- Combat close
     f:RegisterEvent("PLAYER_REGEN_DISABLED")
@@ -325,6 +274,7 @@ function CF:CreateMainFrame()
     f:SetScript("OnSizeChanged", function() CF:OnResize() end)
 
     self.frame = f
+    self:RefreshHeader()
     return f
 end
 
@@ -340,48 +290,101 @@ function CF:OnResize()
     -- Rebuild tabs if visible
     if self.selectedNode then
         self:BuildTabs(self.selectedNode.eleConfig)
+        if self.selectedTabKey then self:SelectTab(self.selectedTabKey) end
+    elseif self.isImportView then
+        self:ShowImportView()
     end
+end
+
+-- 切换强调色后同步刷新当前树节点和页签，不重建正在编辑的表单。
+function CF:RefreshAccent()
+    if self.frameAccent then
+        self.frameAccent:SetColorTexture(unpack(GUI.Colors.border))
+    end
+    if self.headerAccent then
+        self.headerAccent:SetColorTexture(unpack(GUI.Colors.border))
+    end
+    if self.treeTitle then
+        self.treeTitle:SetTextColor(unpack(GUI.Colors.text_highlight))
+    end
+    for _, btn in ipairs(self.treeButtons) do
+        if btn.selBg then
+            btn.selBg:SetColorTexture(unpack(GUI.Colors.selected))
+        end
+        if btn.selBar then
+            btn.selBar:SetColorTexture(unpack(GUI.Colors.accent))
+        end
+    end
+    if self._tabGroup and self._tabGroup.RefreshAccent then
+        self._tabGroup.RefreshAccent()
+    end
+end
+
+-- 中文注释：根据当前选中的元素或导入页更新主内容区标题。
+function CF:RefreshHeader()
+    if not self.headerTitle then return end
+    -- 中文注释：只有选中按钮栏时显示直接添加入口，导入页和普通按钮不显示。
+    if self.isImportView then
+        self.headerTitle:SetText(L["Import Configuration"])
+        return
+    end
+
+    local node = self.selectedNode
+    local config = node and node.eleConfig
+    if not config then
+        self.headerTitle:SetText(L["Settings"])
+        return
+    end
+
+    local title = config.title
+    if (not title or title == "") and config.type == const.ELEMENT_TYPE.ITEM and config.extraAttr then
+        title = BuildItemDisplayView(config.extraAttr).name
+    end
+    if not title or title == "" then title = GetElementTypeLabel(config) end
+    self.headerTitle:SetText(title)
 end
 
 -------------------------------------------------------------------------------
 -- Left Panel (Tree Navigation)
 -------------------------------------------------------------------------------
 
-function CF:CreateLeftPanel(parent, titleBar)
+-- 中文注释：构建参考侧栏式导航，强调色自动跟随当前角色职业。
+function CF:CreateLeftPanel(parent)
     local left = CreateFrame("Frame", nil, parent, "BackdropTemplate")
     left:SetWidth(LEFT_WIDTH)
-    left:SetPoint("TOPLEFT", titleBar, "BOTTOMLEFT", 0, 0)
-    left:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", GUI.isSkinEnabled and 0 or 4, GUI.isSkinEnabled and 0 or 4)
+    left:SetPoint("TOPLEFT", parent, "TOPLEFT", 1, -1)
+    left:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 1, 1)
+    GUI:CreateSurface(left, GUI.Colors.nav)
 
-    -- Background (skinned mode: own backdrop with nav color; native: inherits main frame's NineSlice bg)
-    if GUI.isSkinEnabled then
-        if not left.backdrop then
-            left.backdrop = CreateFrame("Frame", nil, left, "BackdropTemplate")
-            left.backdrop:SetAllPoints()
-            left.backdrop:SetFrameLevel(math.max(0, left:GetFrameLevel() - 1))
-        end
-        left.backdrop:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8" })
-        -- DEBUG: use bright red to confirm backdrop is visible
-        left.backdrop:SetBackdropColor(unpack(GUI.Colors.nav))
-    end
-
-    -- Separator line on the right
     local sep = left:CreateTexture(nil, "OVERLAY")
-    sep:SetWidth(GUI.isSkinEnabled and (GUI.mult or 1) or 1)
+    sep:SetWidth(GUI.mult or 1)
     sep:SetPoint("TOPRIGHT", 0, 0)
     sep:SetPoint("BOTTOMRIGHT", 0, 0)
-    if GUI.isSkinEnabled then
-        sep:SetColorTexture(0, 0, 0, 1)
-    else
-        sep:SetColorTexture(0.3, 0.3, 0.3, 1)
-    end
+    sep:SetColorTexture(unpack(GUI.Colors.border))
 
-    -- Add Bar button is in tab bar, not here
+    local brandTitle = GUI:CreateText(left, "HappyButton", GUI.Fonts.size_title)
+    brandTitle:SetPoint("TOPLEFT", left, "TOPLEFT", 22, -22)
+    brandTitle:SetTextColor(unpack(GUI.Colors.text_highlight))
+    local actionGap = 8
+    local actionWidth = (LEFT_WIDTH - 36 - actionGap) / 2
+    local addBtn = GUI:CreateButton(left, "+ " .. L["New Bar"], actionWidth, 30)
+    addBtn:SetPoint("TOPLEFT", left, "TOPLEFT", 18, -74)
+    addBtn:SetScript("OnClick", function() CF:OnAddBar() end)
+    self.addBarBtn = addBtn
 
-    -- Tree scroll area
+    local importBtn = GUI:CreateButton(left, L["Import"], actionWidth, 30)
+    importBtn:SetPoint("LEFT", addBtn, "RIGHT", actionGap, 0)
+    importBtn:SetScript("OnClick", function() CF:ShowImportView() end)
+    self.importBtn = importBtn
+
+    local treeTitle = GUI:CreateText(left, L["Button Bar List"], GUI.Fonts.size_normal)
+    treeTitle:SetPoint("TOPLEFT", left, "TOPLEFT", 20, -118)
+    treeTitle:SetTextColor(unpack(GUI.Colors.text_highlight))
+    self.treeTitle = treeTitle
+
     local treeScroll = GUI:CreateScrollFrame(left)
-    treeScroll:SetPoint("TOPLEFT", left, "TOPLEFT", -2, -4)
-    treeScroll:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -2, 8)
+    treeScroll:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -138)
+    treeScroll:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -8, 8)
 
     self.leftPanel = left
     self.treeScroll = treeScroll
@@ -416,14 +419,23 @@ function CF:CreateTreeButton()
     -- Selected bg
     local selBg = btn:CreateTexture(nil, "BACKGROUND", nil, 0)
     selBg:SetAllPoints()
-    selBg:SetColorTexture(0, 0.6, 1, 0.25)
+    selBg:SetColorTexture(unpack(GUI.Colors.selected))
     selBg:Hide()
     btn.selBg = selBg
+
+    local selBar = btn:CreateTexture(nil, "OVERLAY")
+    selBar:SetTexture("Interface\\Buttons\\WHITE8x8")
+    selBar:SetPoint("TOPLEFT", btn, "TOPLEFT", 0, 0)
+    selBar:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 0, 0)
+    selBar:SetWidth(2)
+    selBar:SetColorTexture(unpack(GUI.Colors.accent))
+    selBar:Hide()
+    btn.selBar = selBar
 
     -- Hover highlight
     local hl = btn:CreateTexture(nil, "BACKGROUND", nil, 1)
     hl:SetAllPoints()
-    hl:SetColorTexture(1, 1, 1, 0.1)
+    hl:SetColorTexture(1, 1, 1, 0.035)
     hl:Hide()
     btn.hl = hl
 
@@ -438,9 +450,8 @@ function CF:CreateTreeButton()
     end)
 
     -- Arrow (for expandable nodes)
-    local arrow = btn:CreateTexture(nil, "ARTWORK")
-    arrow:SetSize(12, 12)
-    arrow:SetTexture("Interface\\Buttons\\UI-PlusButton-UP")
+    -- 中文注释：展开标记统一使用共享古铜组件，替换原生红色加减按钮贴图。
+    local arrow = GUI:CreateTreeExpander(btn)
     arrow:Hide()
     btn.arrow = arrow
 
@@ -467,183 +478,533 @@ function CF:CreateTreeButton()
     return btn
 end
 
-function CF:BuildTree()
-    self:ReleaseTreeButtons()
-    local elements = addon.db and addon.db.profile and addon.db.profile.elements
-    if not elements then return end
+-- 中文注释：拖拽只改变列表内的临时布局，松开才写入配置；离开列表立即撤销。
+-- 中文注释：用屏幕坐标定位左侧可见目标栏，避免鼠标捕获和滚动裁切影响放置判断。
+function CF:GetBarDropTarget(sourceRoot)
+    local x,y=GetCursorPosition()
+    local function Contains(frame)
+        if not frame or not frame:IsShown() or not frame:GetLeft() then return false end
+        local scale=frame:GetEffectiveScale()
+        return x>=frame:GetLeft()*scale and x<=frame:GetRight()*scale and y>=frame:GetBottom()*scale and y<=frame:GetTop()*scale
+    end
+    if not Contains(self.treeScroll) then return nil end
+    for frame, info in pairs(self.sortTargets or {}) do
+        if not info.root and info.config~=sourceRoot and Contains(frame) then return frame,info.config end
+    end
+end
 
-    local yOff = 0
-    local rowIndex = 0
-    for barIdx, barConfig in ipairs(elements) do
-        -- Bar node
-        local btn = self:GetTreeButton()
-        btn:SetPoint("TOPLEFT", self.treeChild, "TOPLEFT", 0, yOff)
-        btn:SetPoint("TOPRIGHT", self.treeChild, "TOPRIGHT", 0, yOff)
-        rowIndex = rowIndex + 1
-        btn.rowIndex = rowIndex
-
-        -- Arrow
-        btn.arrow:Show()
-        btn.arrow:ClearAllPoints()
-        btn.arrow:SetPoint("LEFT", 6, 0)
-        local expanded = self.expandedBars[barIdx]
-        btn.arrow:SetTexture(expanded and "Interface\\Buttons\\UI-MinusButton-UP" or "Interface\\Buttons\\UI-PlusButton-UP")
-
-        -- Bar nodes don't show icons
-        btn.icon:Hide()
-
-        -- Title (anchored to arrow, no icon)
-        btn.title:ClearAllPoints()
-        btn.title:SetText(barConfig.title or (L["Bar"] .. " " .. barIdx))
-        btn.title:SetPoint("LEFT", btn.arrow, "RIGHT", 4, 0)
-        btn.title:SetPoint("RIGHT", btn.tag, "LEFT", -4, 0)
-
-        -- Tag
-        btn.tag:Show()
-        btn.tag:SetText(L["Bar"])
-        btn.tag:SetTextColor(1.00, 0.82, 0.00)
-
-        -- Selection state
-        local isSelected = self.selectedNode and self.selectedNode.barIndex == barIdx and self.selectedNode.childIndex == nil
-        btn.isSelected = isSelected
-        if isSelected then btn.selBg:Show() else btn.selBg:Hide() end
-
-        -- Click handlers
-        local capturedBarIdx = barIdx
-        btn:SetScript("OnClick", function(self_btn, mouseBtn)
-            if mouseBtn == "LeftButton" then
-                -- Toggle expand
-                self.expandedBars[capturedBarIdx] = not self.expandedBars[capturedBarIdx]
-                -- Select this bar
-                self:SelectNode({
-                    eleConfig = barConfig,
-                    topEleConfig = barConfig,
-                    barIndex = capturedBarIdx,
-                    childIndex = nil,
-                })
-                self:BuildTree()
-            elseif mouseBtn == "RightButton" then
-                self:ShowContextMenu(self_btn, {
-                    eleConfig = barConfig,
-                    topEleConfig = barConfig,
-                    barIndex = capturedBarIdx,
-                    childIndex = nil,
-                })
-            end
-        end)
-
-        yOff = yOff - TREE_NODE_H
-
-        -- Child nodes (if expanded)
-        if expanded and barConfig.elements then
-            for childIdx, childConfig in ipairs(barConfig.elements) do
-                local cBtn = self:GetTreeButton()
-                cBtn:SetPoint("TOPLEFT", self.treeChild, "TOPLEFT", 0, yOff)
-                cBtn:SetPoint("TOPRIGHT", self.treeChild, "TOPRIGHT", 0, yOff)
-                rowIndex = rowIndex + 1
-                cBtn.rowIndex = rowIndex
-
-                -- No arrow for children
-                cBtn.arrow:Hide()
-
-                -- Icon (clear old anchors from pooled button)
-                cBtn.icon:ClearAllPoints()
-                cBtn.icon:Show()
-                local cIcon = childConfig.icon or DEFAULT_ICON
-                local cTitle = childConfig.title or ("Element " .. childIdx)
-                -- ITEM type: use actual item icon and title text as name + crafting quality markup
-                if childConfig.type == const.ELEMENT_TYPE.ITEM and childConfig.extraAttr then
-                    if childConfig.extraAttr.icon then
-                        cIcon = childConfig.extraAttr.icon
-                    end
-                    -- Keep list title consistent with item value input, but do not prepend icon here
-                    local itemDisplay = BuildItemDisplayView(childConfig.extraAttr)
-                    if itemDisplay.name ~= "" or itemDisplay.qualityMarkup ~= "" then
-                        cTitle = itemDisplay.name .. itemDisplay.qualityMarkup
-                    elseif childConfig.extraAttr.name then
-                        cTitle = childConfig.extraAttr.name
-                    end
-                end
-                if type(cIcon) == "number" then
-                    cBtn.icon:SetTexture(cIcon)
-                else
-                    cBtn.icon:SetTexture(tostring(cIcon))
-                end
-                cBtn.icon:SetPoint("LEFT", INDENT + 6, 0)
-
-                -- Title
-                cBtn.title:ClearAllPoints()
-                cBtn.title:SetText(cTitle)
-                cBtn.title:SetPoint("LEFT", cBtn.icon, "RIGHT", 4, 0)
-                cBtn.title:SetPoint("RIGHT", -8, 0)
-
-                -- Hide type tag on child rows to free horizontal space
-                cBtn.tag:Hide()
-
-                -- Type tag
-                local typeLabel = ""
-                if childConfig.type == const.ELEMENT_TYPE.ITEM then
-                    -- Show specific item sub-type (Toy/Spell/Mount/Pet/Equipment/Item)
-                    local subType = childConfig.extraAttr and childConfig.extraAttr.type
-                    typeLabel = subType and const.ItemTypeOptions[subType] or L["Item"]
-                elseif childConfig.type == const.ELEMENT_TYPE.ITEM_GROUP then typeLabel = L["ITEM_GROUP"]
-                elseif childConfig.type == const.ELEMENT_TYPE.SCRIPT then typeLabel = L["Script"]
-                elseif childConfig.type == const.ELEMENT_TYPE.MACRO then typeLabel = L["Macro"]
-                end
-                cBtn.tag:SetText(typeLabel)
-                -- Type-specific badge color (PasteFlow style)
-                if childConfig.type == const.ELEMENT_TYPE.ITEM then
-                    cBtn.tag:SetTextColor(0.12, 0.75, 0.12)
-                elseif childConfig.type == const.ELEMENT_TYPE.ITEM_GROUP then
-                    cBtn.tag:SetTextColor(0.44, 0.84, 1.00)
-                elseif childConfig.type == const.ELEMENT_TYPE.SCRIPT then
-                    cBtn.tag:SetTextColor(0.64, 0.21, 0.93)
-                elseif childConfig.type == const.ELEMENT_TYPE.MACRO then
-                    cBtn.tag:SetTextColor(0.90, 0.80, 0.50)
-                else
-                    cBtn.tag:SetTextColor(0.62, 0.62, 0.62)
-                end
-
-                -- Selection state
-                local cSelected = self.selectedNode and self.selectedNode.barIndex == barIdx and self.selectedNode.childIndex == childIdx
-                cBtn.isSelected = cSelected
-                if cSelected then cBtn.selBg:Show() else cBtn.selBg:Hide() end
-
-                -- Click
-                local cBarIdx, cChildIdx = barIdx, childIdx
-                cBtn:SetScript("OnClick", function(self_btn, mouseBtn)
-                    if mouseBtn == "RightButton" then
-                        self:ShowContextMenu(self_btn, {
-                            eleConfig = childConfig,
-                            topEleConfig = barConfig,
-                            barIndex = cBarIdx,
-                            childIndex = cChildIdx,
-                        })
-                        return
-                    end
-                    self:SelectNode({
-                        eleConfig = childConfig,
-                        topEleConfig = barConfig,
-                        barIndex = cBarIdx,
-                        childIndex = cChildIdx,
-                    })
-                    self:BuildTree()
-                end)
-
-                yOff = yOff - TREE_NODE_H
+function CF:StartSortVisual(config, root)
+    if self.sortFlash then self.sortFlash:SetScript("OnUpdate",nil); self.sortFlash:Hide() end
+    local list = root and root.elements or addon.db.profile.elements
+    local state = {items={}, order={}, config=config, root=root}
+    state.cursorX, state.cursorY = GetCursorPosition()
+    for i, entry in ipairs(list) do
+        state.order[i] = entry
+        for frame, info in pairs(self.sortTargets) do
+            -- 中文注释：预览标题跟随图标父框体移动，不对同一对象重复布局。
+            if info.config == entry and info.root == root and frame:IsShown() and (not root or frame.heading) then
+                local point, relative, relativePoint, x, y = frame:GetPoint(1)
+                local scale = frame:GetEffectiveScale()
+                state.items[i] = {frame=frame, point=point, relative=relative, relativePoint=relativePoint, x=x, y=y, liveX=x, liveY=y, level=frame:GetFrameLevel(),
+                    cx=(frame:GetLeft()+frame:GetWidth()/2)*scale, cy=(frame:GetBottom()+frame:GetHeight()/2)*scale}
+                break
             end
         end
+        if entry == config then state.from=i; state.to=i end
     end
+    self.sortLayout = state
+    -- 中文注释：跨栏拖拽时临时解除预览裁切，否则元素离开预览就不可见；结束时统一恢复。
+    if root then self.previewPanel:SetClipsChildren(false) end
+    -- 中文注释：源组件提升层级，在列表内部移动时覆盖正在让位的其他组件。
+    if state.items[state.from] then state.items[state.from].frame:SetFrameLevel(state.items[state.from].level + 20) end
+    if not self.sortUpdater then self.sortUpdater = CreateFrame("Frame",nil,self.frame) end
+    GameTooltip:Hide()
+    self.sortUpdater:Show()
+    self.sortUpdater:SetScript("OnUpdate",function(_, elapsed)
+        local region = root and self.previewPanel or self.treeScroll
+        local x,y = GetCursorPosition()
+        local rs = region:GetEffectiveScale()
+        -- 中文注释：拖动时鼠标由源按钮捕获，用屏幕坐标检查列表边界，避免误判为离开列表。
+        local inside = region:IsShown() and region:GetLeft() and x >= region:GetLeft()*rs and x <= region:GetRight()*rs
+            and y >= region:GetBottom()*rs and y <= region:GetTop()*rs
+        -- 中文注释：越过预览后仍更新真实组件坐标；目标栏高亮与面板间隙不能中断拖动视觉。
+        local moving = state.items[state.from]
+        if root and moving then
+            local scale = moving.frame:GetEffectiveScale()
+            moving.liveX = moving.x + (x-state.cursorX)/scale
+            moving.liveY = moving.y + (y-state.cursorY)/scale
+            moving.frame:ClearAllPoints()
+            moving.frame:SetPoint(moving.point,moving.relative,moving.relativePoint,moving.liveX,moving.liveY)
+        end
+        -- 中文注释：预览可跨过面板间隙移入左侧动作条；仅窗口外立即取消，空白处放下不提交。
+        if state.transferFrame then
+            local info=self.sortTargets[state.transferFrame]
+            local selected=info and self.selectedNode and self.selectedNode.topEleConfig==info.config
+            state.transferFrame:SetBackdropBorderColor(unpack(selected and GUI.Colors.border_highlight or GUI.Colors.border))
+            state.transferFrame=nil
+        end
+        if root and not inside and not InCombatLockdown() then
+            local targetFrame=self:GetBarDropTarget(root)
+            if targetFrame then
+                state.transferFrame=targetFrame
+                targetFrame:SetBackdropBorderColor(unpack(GUI.Colors.border_highlight))
+                return
+            end
+            local ws=self.frame:GetEffectiveScale()
+            local inWindow=self.frame:IsShown() and x>=self.frame:GetLeft()*ws and x<=self.frame:GetRight()*ws
+                and y>=self.frame:GetBottom()*ws and y<=self.frame:GetTop()*ws
+            if inWindow then return end
+        end
+        if not inside or InCombatLockdown() then
+            self:StopSortVisual()
+            self.sortSource = nil
+            return
+        end
+        local nearest, distance
+        for index, slot in ipairs(state.items) do
+            local d = (x-slot.cx)^2+(y-slot.cy)^2
+            if not distance or d<distance then nearest=index; distance=d end
+        end
+        if not nearest then return end
+        if self.sortSource then self.sortSource.to=nearest end
+        local order = {}
+        for _, entry in ipairs(state.order) do if entry ~= config then order[#order+1]=entry end end
+        table.insert(order,nearest,config)
+        -- 中文注释：使用拖动开始时的固定槽位判定，避免元素让位后鼠标命中抖动。
+        for index, entry in ipairs(order) do
+            local frame, originalSlot
+            for originalIndex, original in ipairs(state.order) do
+                if original == entry and state.items[originalIndex] then originalSlot=state.items[originalIndex]; frame=originalSlot.frame; break end
+            end
+            local slot=state.items[index]
+            if frame and slot then
+                local anchor = slot
+                if entry == config then
+                    -- 中文注释：直接移动真实预览组件而非生成鼠标卡片，标题和图标始终一起移动。
+                    anchor = originalSlot
+                    local scale = frame:GetEffectiveScale()
+                    originalSlot.liveX = originalSlot.x + (root and (x-state.cursorX)/scale or 0)
+                    originalSlot.liveY = originalSlot.y + (y-state.cursorY)/scale
+                else
+                    -- 中文注释：邻居以约 0.1 秒的过渡让位，避免瞬间跳到目标槽位而看不到排序过程。
+                    local blend = 1-math.exp(-18*elapsed)
+                    originalSlot.liveX = originalSlot.liveX+(slot.x-originalSlot.liveX)*blend
+                    originalSlot.liveY = originalSlot.liveY+(slot.y-originalSlot.liveY)*blend
+                end
+                frame:ClearAllPoints()
+                frame:SetPoint(anchor.point,anchor.relative,anchor.relativePoint,originalSlot.liveX,originalSlot.liveY)
+                frame:SetBackdropBorderColor(unpack(entry==config and GUI.Colors.border_highlight or GUI.Colors.border))
+                if frame.heading then frame.heading:SetBackdropBorderColor(unpack(entry==config and GUI.Colors.border_highlight or GUI.Colors.border)) end
+            end
+        end
+    end)
+end
 
-    self.treeChild:SetHeight(math_abs(yOff) + 10)
-    if self.treeScroll and self.treeScroll.Refresh then
-        self.treeScroll:Refresh()
+-- 中文注释：恢复原槽位，成功放下后由刷新渲染新顺序，取消时则直接回到原列表。
+function CF:StopSortVisual()
+    if self.sortUpdater then self.sortUpdater:SetScript("OnUpdate",nil); self.sortUpdater:Hide() end
+    local state=self.sortLayout
+    self.sortLayout=nil
+    if not state then return end
+    if state.root and self.previewPanel then self.previewPanel:SetClipsChildren(true) end
+    if state.transferFrame then
+        local info=self.sortTargets[state.transferFrame]
+        local selected=info and self.selectedNode and self.selectedNode.topEleConfig==info.config
+        state.transferFrame:SetBackdropBorderColor(unpack(selected and GUI.Colors.border_highlight or GUI.Colors.border))
+    end
+    for index, slot in ipairs(state.items) do
+        slot.frame:SetFrameLevel(slot.level)
+        slot.frame:ClearAllPoints()
+        slot.frame:SetPoint(slot.point,slot.relative,slot.relativePoint,slot.x,slot.y)
+        local selected=self.selectedNode and self.selectedNode.eleConfig==state.order[index]
+        slot.frame:SetBackdropBorderColor(unpack(selected and GUI.Colors.border_highlight or GUI.Colors.border))
+        if slot.frame.heading then slot.frame.heading:SetBackdropBorderColor(unpack(selected and GUI.Colors.border_highlight or GUI.Colors.border)) end
+    end
+end
+
+-- 中文注释：放下后对新的位置作短暂暖金高亮，帮助玩家确认排序已生效。
+function CF:FlashSortTarget(config)
+    for target, info in pairs(self.sortTargets) do
+        if info.config == config and target:IsShown() then
+            if not self.sortFlash then
+                self.sortFlash = CreateFrame("Frame", nil, UIParent)
+                self.sortFlash:SetFrameStrata("TOOLTIP")
+                self.sortFlash:EnableMouse(false)
+                local fill = self.sortFlash:CreateTexture(nil,"OVERLAY")
+                fill:SetAllPoints()
+                fill:SetColorTexture(GUI.Colors.accent[1],GUI.Colors.accent[2],GUI.Colors.accent[3],0.35)
+            end
+            local flash, elapsed = self.sortFlash, 0
+            flash:ClearAllPoints()
+            flash:SetAllPoints(target)
+            flash:SetAlpha(1)
+            flash:Show()
+            flash:SetScript("OnUpdate",function(_,dt)
+                elapsed=elapsed+dt
+                flash:SetAlpha(math_max(0,1-elapsed/0.6))
+                if elapsed>=0.6 or not target:IsShown() then flash:Hide(); flash:SetScript("OnUpdate",nil) end
+            end)
+            break
+        end
+    end
+end
+
+function CF:BindSortDrag(frame, config, root)
+    self.sortTargets = self.sortTargets or setmetatable({}, {__mode="k"})
+    self.sortTargets[frame] = {config=config, root=root}
+    frame:RegisterForDrag("LeftButton")
+    local click = frame:GetScript("OnClick")
+    frame:SetScript("OnClick", function(button, ...)
+        if button.sortDragging or button.suppressSortClick then return end
+        if click then click(button, ...) end
+    end)
+    frame:SetScript("OnDragStart", function(button)
+        if InCombatLockdown() then return end
+        button.sortDragging = true
+        self.sortSource = {config=config, root=root}
+        self:StartSortVisual(config, root)
+    end)
+    frame:SetScript("OnDragStop", function(button)
+        local source = self.sortSource
+        self:StopSortVisual()
+        self.sortSource = nil
+        button.sortDragging = nil
+        button:SetAlpha(1)
+        button.suppressSortClick = true
+        C_Timer.After(0, function() button.suppressSortClick = nil end)
+        if not source or InCombatLockdown() then return end
+        -- 中文注释：松开时重新命中目标并核对配置仍存在，复用跨栏移动后选中已移动对象。
+        if source.root then
+            local _, targetBar=self:GetBarDropTarget(source.root)
+            if targetBar then
+                local sourceExists,targetExists=false,false
+                for _, bar in ipairs(addon.db.profile.elements) do
+                    if bar==source.root then sourceExists=true end
+                    if bar==targetBar then targetExists=true end
+                end
+                if sourceExists and targetExists then
+                    local exists=false
+                    for _, child in ipairs(source.root.elements or {}) do if child==source.config then exists=true; break end end
+                    if exists then
+                        self:OnMoveTo({eleConfig=source.config,topEleConfig=source.root},targetBar)
+                        self:SelectPreviewElement(source.config)
+                        self:FlashSortTarget(source.config)
+                    end
+                end
+                return
+            end
+        end
+        local region = source.root and self.previewPanel or self.treeScroll
+        -- 中文注释：放下与拖动使用一致的坐标边界，不受按钮鼠标捕获影响。
+        local x, y = GetCursorPosition()
+        local scale = region:GetEffectiveScale()
+        if not region:IsShown() or not region:GetLeft() or x < region:GetLeft()*scale or x > region:GetRight()*scale
+            or y < region:GetBottom()*scale or y > region:GetTop()*scale then return end
+        local bars = addon.db.profile.elements
+        local list = source.root and source.root.elements or bars
+        local from, to = nil, source.to
+        for index, entry in ipairs(list) do if entry==source.config then from=index; break end end
+        if not from or not to or from==to then return end
+        table.insert(list, to, table.remove(list, from))
+        -- 中文注释：按对象重新计算选中索引，防止排序后右键操作指向旧位置。
+        if self.selectedNode then
+            for barIndex, bar in ipairs(bars) do
+                if self.selectedNode.topEleConfig == bar then
+                    self.selectedNode.barIndex = barIndex
+                    for childIndex, child in ipairs(bar.elements or {}) do
+                        if child == self.selectedNode.eleConfig then self.selectedNode.childIndex = childIndex end
+                    end
+                end
+            end
+        end
+        if source.root then HbFrame:ReloadEframeUI(source.root) end
+        self:Refresh()
+        self:FlashSortTarget(source.config)
+    end)
+    -- 中文注释：复用控件只注册一次隐藏清理，避免刷新预览时重复累积钩子。
+    if not frame.sortHideHooked then
+        frame.sortHideHooked = true
+        frame:HookScript("OnHide", function(button)
+            if button.sortDragging then
+                self:StopSortVisual()
+                self.sortSource = nil
+                button.sortDragging = nil
+                button:SetAlpha(1)
+            end
+        end)
+    end
+end
+
+-- 中文注释：左侧仅显示按钮栏列表，不展示展开按钮或子节点。
+function CF:BuildTree()
+    self:RefreshHeader()
+    if not self.treeChild then return end
+    self.barListButtons = self.barListButtons or {}
+    for _, button in ipairs(self.barListButtons) do button:Hide() end
+    local bars = addon.db and addon.db.profile and addon.db.profile.elements or {}
+    for index, bar in ipairs(bars) do
+        local button = self.barListButtons[index]
+        if not button then
+            button = GUI:CreateButton(self.treeChild, "", LEFT_WIDTH - 28, TREE_NODE_H)
+            button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+            self.barListButtons[index] = button
+        end
+        button:Show()
+        button:ClearAllPoints()
+        button:SetPoint("TOPLEFT", self.treeChild, "TOPLEFT", 4, -(index-1)*(TREE_NODE_H+6)-4)
+        button:SetText(bar.title or L["Button Bar"])
+        button.text:SetJustifyH("LEFT")
+        local node = {eleConfig=bar, topEleConfig=bar, barIndex=index}
+        button:SetScript("OnClick", function(clicked, mouse)
+            if mouse == "RightButton" then self:ShowContextMenu(clicked, node)
+            else self.selectedTabKey="settings"; self:SelectNode(node); self:BuildTree() end
+        end)
+        self:BindSortDrag(button, bar, nil)
+        local selected = self.selectedNode and self.selectedNode.topEleConfig == bar
+        button:SetBackdropBorderColor(unpack(selected and GUI.Colors.border_highlight or GUI.Colors.border))
+    end
+    self.treeChild:SetHeight(#bars*(TREE_NODE_H+6)+8)
+    if self.treeScroll.Refresh then self.treeScroll:Refresh() end
+    self:RefreshPreview()
+end
+
+-- 中文注释：右侧展开当前按钮栏的完整预览；标题选择整栏，按钮选择子配置，右键复用管理菜单。
+-- 中文注释：复用下拉组件的子菜单能力，选择分类后直接创建内置列表。
+function CF:GetBuiltinAddOptions(bar)
+    local options = {}
+    for _, entry in ipairs({
+        {id="foodDrink", label="Food and Drink"}, {id="bandage", label="Bandages"},
+        {id="scroll", label="Scrolls"}, {id="potion", label="Potions"},
+    }) do
+        local builtinId, title = entry.id, L[entry.label]
+        options[#options + 1] = {text = title, func = function()
+            EnsureModules()
+            local element = E:New(Config.GetNewElementTitle(title, bar.elements), const.ELEMENT_TYPE.SCRIPT)
+            element.extraAttr = {builtinId = builtinId}
+            tinsert(bar.elements, element)
+            HbFrame:ReloadEframeUI(bar)
+            self:SelectPreviewElement(element)
+        end}
+    end
+    return options
+end
+
+-- 中文注释：预览末尾的添加入口明确绑定所属按钮栏，编辑子元素时也能向原栏添加。
+function CF:OpenPreviewAddMenu(anchor, bar)
+    local options = {}
+    for _, entry in ipairs({{key="spell",label=L["Spell"]},{key="item",label=L["Item"]},{key="macro",label=L["Macro"]},{key="builtin",label=L["Built-in"]},{key="script",label=L["Script"]}}) do
+        local key = entry.key
+        if key == "builtin" then
+            options[#options+1] = {text=entry.label, children=self:GetBuiltinAddOptions(bar)}
+        else
+            options[#options+1] = {text=entry.label,func=function()
+                self:SelectPreviewElement(bar)
+                self._createSubTab=key
+                self:SelectTab("create")
+            end}
+        end
+    end
+    GUI:OpenDropdown(anchor,options)
+end
+
+-- 中文注释：只读取已执行的回调结果，不为预览额外运行脚本或宏；图标优先级与 Btn:SetIcon 保持一致。
+function CF:GetPreviewResult(root, config)
+    local runtime = HbFrame.EFrames and HbFrame.EFrames[root.id]
+    if not runtime then return nil end
+    local function Find(cb)
+        if not cb then return nil end
+        if cb.p and cb.p.id == config.id then
+            -- 中文注释：优先取实际渲染按钮对应的结果，没有按钮时再读缓存结果。
+            for _, button in ipairs(cb.btns or {}) do
+                if button.CbResult then return button.CbResult end
+            end
+            return cb.r and cb.r[1]
+        end
+        for _, child in ipairs(cb.c or {}) do
+            local result = Find(child)
+            if result then return result end
+        end
+    end
+    return Find(runtime.Cbs)
+end
+
+function CF:RenderPreviewGroup()
+    self.previewGroups = self.previewGroups or {}
+    for _, group in ipairs(self.previewGroups) do group:Hide() end
+    local root = self.selectedNode.topEleConfig or self.selectedNode.eleConfig
+    local bars = {root}
+    local y = -4
+    local available = math_max(100, self.previewPanel:GetWidth() - 16)
+    for barIndex, bar in ipairs(bars) do
+        local group = self.previewGroups[barIndex]
+        if not group then
+            group = CreateFrame("Frame", nil, self.previewPanel, "BackdropTemplate")
+            -- 中文注释：预览分组以留白划分，不再叠加金属外框。
+            group.heading = GUI:CreateButton(group, "", available - 12, 26)
+            group.heading:SetPoint("TOPLEFT", 6, -6)
+            group.canvas = CreateFrame("Frame", nil, group)
+            group.buttons = {}
+            self.previewGroups[barIndex] = group
+        end
+        group:Show()
+        group:ClearAllPoints()
+        group:SetPoint("TOPLEFT", self.previewPanel, "TOPLEFT", 8, y)
+        group:SetWidth(available)
+        -- 中文注释：分组标题属于每个子配置，不再把动作条标题当作预览分组标题。
+        group.heading:Hide()
+        local entries = bar.elements or {}
+        local w, h = bar.iconWidth or addon.G.iconWidth or 32, bar.iconHeight or addon.G.iconHeight or 32
+        local growth = bar.elesGrowth or "RIGHTBOTTOM"
+        local horizontal = growth:sub(1,4) == "LEFT" or growth:sub(1,5) == "RIGHT"
+        local reverse = growth:sub(1,4) == "LEFT" or growth:sub(1,3) == "TOP"
+        -- 中文注释：添加按钮占据最后一个预览槽位，空栏时只有该槽位并居中。
+        local count = #entries + 1
+        -- 中文注释：给每个配置对象预留标题与图标区域，自动换行以便按标题选择。
+        -- 中文注释：统一标题区、图标区和文字留白；添加卡片占同样的完整槽位。
+        local cellW, cellH = math_max(172, w + 28), h + 64
+        local columns = math_max(1, math_floor((available - 24) / cellW))
+        columns = math_min(count, columns)
+        local rows = math.ceil(count / columns)
+        local cw, ch = columns * cellW, rows * cellH
+        local scale = math_min(1, (available-24)/cw, 150/ch)
+        group.canvas:SetSize(cw, ch)
+        group.canvas:SetScale(scale)
+        group.canvas:ClearAllPoints()
+        group.canvas:SetPoint("TOP", group, "TOP", 0, -12/scale)
+        for _, button in ipairs(group.buttons) do button:Hide() end
+        for childIndex, entry in ipairs(entries) do
+            local result = self:GetPreviewResult(bar, entry)
+            local button = group.buttons[childIndex]
+            if not button then
+                button = CreateFrame("Button", nil, group.canvas, "BackdropTemplate")
+                GUI:StyleControl(button)
+                button.icon = button:CreateTexture(nil, "ARTWORK")
+                button.icon:SetPoint("TOPLEFT", 2, -2)
+                button.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+                button.icon:SetTexCoord(0.08,0.92,0.08,0.92)
+                button.labels = {}
+                button.heading = GUI:CreateButton(button, "", 132, 24)
+                button.heading:SetPoint("BOTTOM", button, "TOP", -14, 8)
+                button.heading:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+                group.buttons[childIndex] = button
+            end
+            button:Show()
+            button:SetSize(w,h)
+            button:ClearAllPoints()
+            local index = reverse and (#entries-childIndex) or childIndex-1
+            local column, row = index % columns, math_floor(index / columns)
+            button:SetPoint("TOPLEFT", group.canvas, "TOPLEFT", column*cellW+(cellW-w)/2, -row*cellH-40)
+            button.heading:SetWidth(cellW-44)
+            -- 中文注释：标题右端提供显式删除入口，点击不会触发标题选择或拖拽。
+            if not button.deleteAction then
+                button.deleteAction = GUI:CreateRemoveButton(button.heading)
+                button.deleteAction:SetPoint("LEFT",button.heading,"RIGHT",4,0)
+                button.heading.text:ClearAllPoints()
+                button.heading.text:SetPoint("LEFT",8,0)
+                button.heading.text:SetPoint("RIGHT",button.heading,"RIGHT",-8,0)
+            end
+            button.deleteAction:SetScript("OnClick",function()
+                local dialog=StaticPopup_Show("HAPPYBUTTON_CONFIRM_DELETE_ELEMENT")
+                if dialog then dialog.data={onAccept=function() self:OnDeleteElement(entry,bar) end} end
+            end)
+            -- 中文注释：优先使用配置标题，缺省才使用物品名或类型名称，宏/脚本/物品组均独立标识。
+            local title = entry.title
+            if not title or title == "" then title = (entry.extraAttr and entry.extraAttr.name) or GetElementTypeLabel(entry) end
+            button.heading:SetText(title)
+            -- 中文注释：实际返回图标优先于物品图标；宏和脚本无结果时显示问号，不拿配置标题代替内容。
+            local icon = result and (result.icon or (result.item and result.item.icon))
+            if not icon and entry.type == const.ELEMENT_TYPE.ITEM then icon = entry.extraAttr and entry.extraAttr.icon end
+            button.icon:SetTexture(icon or DEFAULT_ICON)
+            -- 中文注释：预览读取已有回调数量并直接交给文字控件，不比较或计算运行时数值。
+            for _, label in ipairs(button.labels) do label:Hide() end
+            local textConfig = entry.isUseRootTexts == false and entry or bar
+            local function PositionOverlay(label, kind, defaultAnchor, x, y)
+                -- 中文注释：预览和实际按钮共用字体样式，默认偏移也保持一致。
+                addon:GetModule("Btn"):ApplyOverlayFont(label)
+                local settings = textConfig.overlayText and textConfig.overlayText[kind] or {}
+                local point = settings.anchor or defaultAnchor
+                label:ClearAllPoints()
+                label:SetPoint(point, button, point, settings.x or x, settings.y or y)
+                label:SetJustifyH(point:find("LEFT") and "LEFT" or point:find("RIGHT") and "RIGHT" or "CENTER")
+            end
+            local texts = textConfig.texts
+            for textIndex, text in ipairs(texts or {}) do
+                local label = button.labels[textIndex]
+                if not label then label = GUI:CreateText(button, "", 12); button.labels[textIndex] = label end
+                local name = result and (result.text or (result.item and result.item.name))
+                    or (entry.extraAttr and entry.extraAttr.name) or ""
+                if text.text == "%s" then
+                    label:SetText(result and result.count)
+                else
+                    label:SetText((text.text or ""):gsub("%%n", function() return name end))
+                end
+                label:ClearAllPoints()
+                if text.text == "%s" then PositionOverlay(label, "count", "BOTTOMRIGHT", -1, 4)
+                elseif text.growth == "LEFT" then label:SetPoint("RIGHT", button, "LEFT", -3, 0)
+                elseif text.growth == "RIGHT" then label:SetPoint("LEFT", button, "RIGHT", 3, 0)
+                elseif text.growth == "TOP" then label:SetPoint("BOTTOM", button, "TOP", 0, 3)
+                else label:SetPoint("TOP", button, "BOTTOM", 0, -3) end
+                label:Show()
+            end
+            -- 中文注释：快捷键预览复用实际按钮的缩写规则，不创建绑定或执行动作。
+            if not button.keybindLabel then button.keybindLabel = GUI:CreateText(button, "", 12) end
+            button.keybindLabel:Hide()
+            if entry.bindKey and entry.bindKey.key then
+                local Btn = addon:GetModule("Btn")
+                button.keybindLabel:SetText(Btn:GetBindKeyShort(entry.bindKey.key))
+                local margin = math_max(2, math_min(8, math_min(w, h) * 0.06))
+                PositionOverlay(button.keybindLabel, "keybind", "TOPRIGHT", -1, -3)
+                button.keybindLabel:Show()
+            end
+            local node = {eleConfig=entry, topEleConfig=bar, barIndex=self.selectedNode.barIndex, childIndex=childIndex}
+            button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+            button:SetScript("OnClick", function(clicked, mouse)
+                if mouse == "RightButton" then self:ShowContextMenu(clicked, node)
+                else self:SelectPreviewElement(entry) end
+            end)
+            button.heading:SetScript("OnClick", button:GetScript("OnClick"))
+            self:BindSortDrag(button, entry, bar)
+            self:BindSortDrag(button.heading, entry, bar)
+            button.heading:SetBackdropBorderColor(unpack(self.selectedNode and self.selectedNode.eleConfig == entry and GUI.Colors.border_highlight or GUI.Colors.border))
+            button:SetScript("OnEnter", function(hovered)
+                hovered:SetBackdropBorderColor(unpack(GUI.Colors.border_highlight))
+                if self.sortSource then return end
+                GameTooltip:SetOwner(hovered, "ANCHOR_RIGHT")
+                GameTooltip:SetText((entry.extraAttr and entry.extraAttr.name) or entry.title or L["Item"])
+                GameTooltip:AddLine(L["Preview Navigation Help"], 1, 0.85, 0.55, true)
+                GameTooltip:Show()
+            end)
+            button:SetScript("OnLeave", function(hovered)
+                hovered:SetBackdropBorderColor(unpack(self.selectedNode and self.selectedNode.eleConfig == entry and GUI.Colors.border_highlight or GUI.Colors.border))
+                if GameTooltip:IsOwned(hovered) then GameTooltip:Hide() end
+            end)
+            button:SetScript("OnHide", function(hidden)
+                if GameTooltip:IsOwned(hidden) then GameTooltip:Hide() end
+            end)
+            button:SetBackdropBorderColor(unpack(self.selectedNode and self.selectedNode.eleConfig == entry and GUI.Colors.border_highlight or GUI.Colors.border))
+        end
+        -- 中文注释：加号入口始终放在预览组最后，独立于排序目标，不参与拖拽。
+        if not group.addAction then group.addAction=GUI:CreateButton(group.canvas,"+ " .. L["Add Button"],132,32) end
+        local addIndex=#entries
+        group.addAction:SetSize(cellW-12,cellH-12)
+        group.addAction:ClearAllPoints()
+        group.addAction:SetPoint("TOPLEFT",group.canvas,"TOPLEFT",(addIndex%columns)*cellW+6,-math_floor(addIndex/columns)*cellH-8)
+        if #entries == 0 then
+            group.addAction:ClearAllPoints()
+            group.addAction:SetPoint("CENTER",group.canvas,"CENTER")
+        end
+        group.addAction:SetScript("OnClick",function(clicked) self:OpenPreviewAddMenu(clicked,bar) end)
+        group.addAction:Show()
+        group:SetHeight(24+ch*scale)
+        y = y-group:GetHeight()-12
     end
 end
 
 function CF:SelectNode(nodeInfo)
     local oldType = self.selectedNode and self.selectedNode.eleConfig.type
     self.selectedNode = nodeInfo
+    self.isImportView = false
+    self:RefreshHeader()
 
     self:BuildTabs(nodeInfo.eleConfig)
 
@@ -664,23 +1025,88 @@ end
 -- Right Panel (Tabs + Content)
 -------------------------------------------------------------------------------
 
-function CF:CreateRightPanel(parent, titleBar)
+-- 中文注释：搭建标题、页签、滚动内容和底部操作组成的主内容外壳。
+function CF:CreateRightPanel(parent)
     local right = CreateFrame("Frame", nil, parent)
-    right:SetPoint("TOPLEFT", titleBar, "BOTTOMLEFT", LEFT_WIDTH, 0)
-    right:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", GUI.isSkinEnabled and 0 or -4, GUI.isSkinEnabled and 0 or 4)
+    right:SetPoint("TOPLEFT", parent, "TOPLEFT", LEFT_WIDTH, -1)
+    right:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -1, 1)
 
-    -- Content scroll area (directly below the shared tab bar)
+    local header = CreateFrame("Frame", nil, right)
+    header:SetPoint("TOPLEFT", right, "TOPLEFT", 0, 0)
+    header:SetPoint("TOPRIGHT", right, "TOPRIGHT", 0, 0)
+    header:SetHeight(HEADER_HEIGHT)
+    GUI:CreateSurface(header, GUI.Colors.header)
+    self.epicHeaderArt = GUI:CreateEpicHeaderArt(header)
+    header:EnableMouse(true)
+    header:RegisterForDrag("LeftButton")
+    header:SetScript("OnDragStart", function() parent:StartMoving() end)
+    header:SetScript("OnDragStop", function() parent:StopMovingOrSizing() end)
+
+    local headerTitle = GUI:CreateText(header, L["Settings"], GUI.Fonts.size_title + 8)
+    headerTitle:SetPoint("LEFT", header, "LEFT", 28, 0)
+    headerTitle:SetPoint("RIGHT", header, "RIGHT", -220, 0)
+    headerTitle:SetJustifyH("LEFT")
+    headerTitle:SetWordWrap(false)
+    headerTitle:SetTextColor(unpack(GUI.Colors.text))
+    self.headerTitle = headerTitle
+
+    local closeBtn = GUI:CreateCloseButton(header, function() parent:Hide() end)
+    closeBtn:SetSize(28, 28)
+    closeBtn:SetPoint("TOPRIGHT", header, "TOPRIGHT", -16, -14)
+    self.headerCloseButton = closeBtn
+
+    local tabBar = CreateFrame("Frame", nil, right)
+    tabBar:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, 0)
+    tabBar:SetPoint("TOPRIGHT", header, "BOTTOMRIGHT", 0, 0)
+    tabBar:SetHeight(TAB_HEIGHT)
+    GUI:CreateSurface(tabBar, GUI.Colors.header)
+    -- 中文注释：选项卡容器必须保存给 BuildTabs 和导入页使用，移除装饰线不能移除该引用。
+    self.tabBar = tabBar
+    -- 中文注释：移除底部操作栏，窗口保留右上角关闭与 Esc，正文直接延伸至底部。
+
+    -- 中文注释：预览固定于正文上方，裁切独立画布，不使用安全动作按钮。
+    local preview = CreateFrame("Frame", nil, right)
+    preview:SetHeight(180)
+    preview:SetClipsChildren(true)
+    preview:Hide()
+    GUI:CreateSurface(preview, GUI.Colors.rowOdd)
+    local caption = GUI:CreateText(preview, L["Live Preview"], GUI.Fonts.size_normal)
+    caption:Hide()
+    local canvas = CreateFrame("Frame", nil, preview)
+    canvas:SetPoint("CENTER", preview, "CENTER", 0, -6)
+    self.previewPanel, self.previewCanvas = preview, canvas
+    self.previewButtons = {}
+    -- 中文注释：说明改为点击问号查看，预览底部不再保留说明文字区。
+    local previewHelp = GUI:CreateHelpButton(preview, preview, L["Preview Interaction Help"], {click=true})
+    previewHelp:ClearAllPoints()
+    previewHelp:SetPoint("TOPRIGHT",preview,"TOPRIGHT",-8,-8)
+    previewHelp:SetSize(20,20)
+    previewHelp:SetFrameLevel(preview:GetFrameLevel()+30)
+
     local contentScroll = GUI:CreateScrollFrame(right)
-    contentScroll:SetPoint("TOPLEFT", 0, 0)
-    contentScroll:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -2, 2)
+    local function layoutContent()
+        contentScroll:ClearAllPoints()
+        preview:ClearAllPoints()
+        -- 中文注释：预览固定在标题下、选项卡上方，切换选项卡时保持预览位置不变。
+        preview:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 12, -4)
+        preview:SetPoint("TOPRIGHT", header, "BOTTOMRIGHT", -12, -4)
+        tabBar:ClearAllPoints()
+        local navigationAnchor = preview:IsShown() and preview or header
+        -- 中文注释：选项卡仍铺满右侧宽度，不继承预览区域的左右缩进。
+        tabBar:SetPoint("TOPLEFT", right, "TOPLEFT", 0, -(HEADER_HEIGHT + (preview:IsShown() and (preview:GetHeight() + 4) or 0)))
+        tabBar:SetPoint("TOPRIGHT", right, "TOPRIGHT", 0, -(HEADER_HEIGHT + (preview:IsShown() and (preview:GetHeight() + 4) or 0)))
+        contentScroll:SetPoint("TOPLEFT", tabBar:IsShown() and tabBar or navigationAnchor, "BOTTOMLEFT", 0, -2)
+        contentScroll:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -10, 10)
+    end
+    tabBar:Hide()
+    layoutContent()
 
     local contentChild = contentScroll.content
 
-    -- Placeholder text (shown when nothing is selected)
-    local placeholder = GUI:CreateText(right, L["Select an element from the left tree to edit its settings."], GUI.Fonts.size_header)
+    local placeholder = GUI:CreateText(right, L["Select a preview group or button to edit its settings."], GUI.Fonts.size_header)
     placeholder:SetPoint("CENTER", contentScroll, "CENTER", 0, 0)
     placeholder:SetTextColor(unpack(GUI.Colors.disabled))
-    placeholder:SetWidth(400)
+    placeholder:SetWidth(560)
     placeholder:SetJustifyH("CENTER")
     placeholder:SetWordWrap(true)
 
@@ -688,6 +1114,7 @@ function CF:CreateRightPanel(parent, titleBar)
     self.contentScroll = contentScroll
     self.contentChild = contentChild
     self.placeholder = placeholder
+    self.LayoutRightPanel = layoutContent
 end
 
 function CF:BuildTabs(eleOrType)
@@ -708,29 +1135,37 @@ function CF:BuildTabs(eleOrType)
         eleConfig = self.selectedNode.eleConfig
     end
     local tabs = GetTabsForElement(eleConfig)
-    if not tabs or #tabs == 0 then return end
+    if not tabs or #tabs == 0 then
+        self.tabBar:Hide()
+        if self.LayoutRightPanel then self.LayoutRightPanel() end
+        return
+    end
 
-    if not HasTab(tabs, self.selectedTabKey) then
+    -- 中文注释：添加菜单打开的是独立创建页，不在可见页签中；重建布局时不能将它重置为设置页。
+    local isCreateView = self.selectedTabKey == "create" and eleConfig.type == const.ELEMENT_TYPE.BAR
+    if not isCreateView and not HasTab(tabs, self.selectedTabKey) then
         self.selectedTabKey = tabs[1].key
     end
 
+    self.tabBar:Show()
     local barW = self.tabBar:GetWidth()
-    if barW < 10 then barW = FRAME_WIDTH end
-    local rightW = barW - LEFT_WIDTH
+    if barW < 10 then barW = FRAME_WIDTH - LEFT_WIDTH - 2 end
 
     local tg = GUI:CreateTabGroup(self.tabBar, tabs, {
-        width = rightW,
+        width = barW,
         height = TAB_HEIGHT,
         selected = self.selectedTabKey,
         onClick = function(key) CF:SelectTab(key) end,
     })
-    tg.frame:SetPoint("LEFT", self.tabBar, "LEFT", LEFT_WIDTH, 0)
+    tg.frame:SetPoint("LEFT", self.tabBar, "LEFT", 0, 0)
     self._tabGroup = tg
     self.tabButtons = tg.buttons
+    if self.LayoutRightPanel then self.LayoutRightPanel() end
 end
 
 function CF:SelectTab(tabKey)
     self.selectedTabKey = tabKey
+    self:RefreshPreview()
 
     -- Update tab button visuals
     if self._tabGroup then
@@ -747,6 +1182,40 @@ function CF:SelectTab(tabKey)
     if self.selectedNode then
         self:RenderTab(tabKey, self.selectedNode.eleConfig, self.selectedNode.topEleConfig)
     end
+end
+
+-- 中文注释：按配置对象重新定位节点，避免排序、复制或复用预览框体后跳转到旧索引。
+function CF:SelectPreviewElement(config)
+    local bars = addon.db and addon.db.profile and addon.db.profile.elements or {}
+    for barIndex, bar in ipairs(bars) do
+        local target
+        if bar == config then
+            target = { eleConfig = bar, topEleConfig = bar, barIndex = barIndex }
+        else
+            for childIndex, child in ipairs(bar.elements or {}) do
+                if child == config then
+                    target = { eleConfig = child, topEleConfig = bar, barIndex = barIndex, childIndex = childIndex }
+                    break
+                end
+            end
+        end
+        if target then
+            self.expandedBars[barIndex] = true
+            self.selectedTabKey = "settings"
+            self:SelectNode(target)
+            self:BuildTree()
+            return
+        end
+    end
+end
+
+-- 中文注释：从配置绘制静态示意；点击仅导航，不运行回调、宏、脚本或冷却 API。
+function CF:RefreshPreview()
+    if not self.previewPanel then return end
+    local visible = self.selectedNode and not self.isImportView
+    self.previewPanel:SetShown(visible and true or false)
+    if self.LayoutRightPanel then self.LayoutRightPanel() end
+    if visible then self:RenderPreviewGroup() end
 end
 
 function CF:ClearContent()
@@ -770,32 +1239,83 @@ end
 -------------------------------------------------------------------------------
 
 -- Helper: layout widgets vertically, returns next yOffset
+local settingsRowIndex = 0
+
+-- 中文注释：为每组设置项绘制克制的交替底色和分隔线。
+local function CreateSettingsRow(parent, xOff, yOff, width, height)
+    settingsRowIndex = settingsRowIndex + 1
+    local bg = parent:CreateTexture(nil, "BACKGROUND", nil, -5)
+    bg:SetTexture("Interface\\Buttons\\WHITE8x8")
+    bg:SetPoint("TOPLEFT", parent, "TOPLEFT", xOff, yOff + 4)
+    bg:SetSize(width, height + 8)
+    bg:SetColorTexture(unpack(settingsRowIndex % 2 == 0 and GUI.Colors.rowEven or GUI.Colors.rowOdd))
+
+
+end
+
 local function LayoutWidget(widget, parent, yOff, xOff)
-    xOff = xOff or PADDING
-    widget:SetPoint("TOPLEFT", parent, "TOPLEFT", xOff, yOff)
-    return yOff - widget:GetHeight() - 8
+    xOff = xOff or PADDING + 10
+    local rowX = xOff - 10
+    local rowWidth = parent:GetWidth() - rowX - 18
+    if widget.LayoutAsRow then widget:LayoutAsRow(rowWidth - 16) end
+    local height = math_max(32, widget:GetHeight())
+    CreateSettingsRow(parent, rowX, yOff, rowWidth, height)
+    widget:SetPoint("TOPLEFT", parent, "TOPLEFT", rowX + 8, yOff)
+    return yOff - height - 12
 end
 
 -- Helper: layout multiple widgets on the same row, returns next yOffset
-local function LayoutRow(widgets, parent, yOff, xOff, gap)
-    xOff = xOff or PADDING
-    gap = gap or 10
-    local maxH = 0
-    local curX = xOff
-    for _, w in ipairs(widgets) do
-        w:SetPoint("TOPLEFT", parent, "TOPLEFT", curX, yOff)
-        curX = curX + w:GetWidth() + gap
-        local h = w:GetHeight()
-        if h > maxH then maxH = h end
+local function LayoutRow(widgets, parent, yOff, xOff, gap, options)
+    xOff = xOff or PADDING + 10
+    gap = gap or 16
+    -- 中文注释：窄窗口将普通多列设置转为单列；带开关的规则组合仍保留右侧动作组。
+    if parent:GetWidth() < 700 and not (options and options.rightGroup) then
+        for _, widget in ipairs(widgets) do
+            widget:ClearAllPoints()
+            yOff = LayoutWidget(widget, parent, yOff, xOff)
+        end
+        return yOff
     end
-    return yOff - maxH - 8
+    local rowX = xOff - 10
+    local rowWidth = parent:GetWidth() - rowX - 18
+    -- 中文注释：与单控件行保持左右各 8 的留白，避免组合行超出设置底纹。
+    local targetWidth = (rowWidth - 16 - gap * (#widgets - 1)) / #widgets
+    local maxH = 0
+    local curX = rowX + 8
+    local widths = {}
+    -- 中文注释：规则组合行让首个带标签控件伸展，后续控件保留固定宽度，整组贴齐单控件行右边缘。
+    if options and options.rightGroup then
+        local fixedWidth = 0
+        for i = 2, #widgets do
+            fixedWidth = fixedWidth + widgets[i]:GetWidth()
+        end
+        targetWidth = rowWidth - 16 - 12 - fixedWidth - gap * (#widgets - 1)
+    end
+    for _, w in ipairs(widgets) do
+        if w.LayoutAsRow then
+            w:LayoutAsRow(targetWidth)
+            widths[#widths + 1] = targetWidth
+        else
+            widths[#widths + 1] = w:GetWidth()
+        end
+        maxH = math_max(maxH, w:GetHeight())
+    end
+    for i, w in ipairs(widgets) do
+        -- 中文注释：先计算整行高度再居中定位，修复开关和下拉框高度不同造成的上下错位。
+        w:ClearAllPoints()
+        w:SetPoint("TOPLEFT", parent, "TOPLEFT", curX, yOff - (maxH - w:GetHeight()) / 2)
+        curX = curX + widths[i] + gap
+    end
+    CreateSettingsRow(parent, rowX, yOff, rowWidth, maxH)
+    return yOff - maxH - 12
 end
 
 -- Helper: create a section divider
 local function SectionDivider(parent, label, yOff, width)
-    local d = GUI:CreateDivider(parent, width or 500, 20, label, false)
-    d:SetPoint("TOPLEFT", parent, "TOPLEFT", PADDING, yOff)
-    return yOff - 28
+    -- 中文注释：章节仅保留文字标题，以间距建立层级，不再绘制长线和菱形装饰。
+    local d = GUI:CreateText(parent, label, GUI.Fonts.size_header)
+    d:SetPoint("TOPLEFT", parent, "TOPLEFT", PADDING + 4, yOff - 2)
+    return yOff - 36
 end
 
 -- Helper: create a form row with label + widget
@@ -818,8 +1338,10 @@ end
 
 function CF:RenderTab(tabKey, eleConfig, topEleConfig)
     local parent = self.contentChild
-    local contentW = self.contentScroll:GetWidth() - 30
+    -- 中文注释：限制阅读宽度，避免大窗口下标签与控件相距过远。
+    local contentW = math_min(900, self.contentScroll:GetWidth() - 30)
     parent:SetWidth(contentW)
+    settingsRowIndex = 0
 
     if tabKey == "settings" then
         if eleConfig.type == const.ELEMENT_TYPE.BAR then
@@ -828,7 +1350,23 @@ function CF:RenderTab(tabKey, eleConfig, topEleConfig)
             self:RenderElementSettings(parent, eleConfig, topEleConfig, contentW)
         end
     elseif tabKey == "display" then
+        -- 中文注释：显示规则页只处理加载和状态规则，不再混入外观控件。
         self:RenderDisplay(parent, eleConfig, topEleConfig, contentW)
+    elseif tabKey == "appearance" then
+        -- 中文注释：外观由可复用子面板顺序组合，统一管理各区块高度。
+        local height = 0
+        local function AppendPanel(render)
+            local panel = CreateFrame("Frame", nil, parent)
+            panel:SetWidth(contentW)
+            panel:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -height)
+            render(panel)
+            height = height + panel:GetHeight()
+        end
+        if eleConfig.type == const.ELEMENT_TYPE.BAR then
+            AppendPanel(function(panel) self:RenderBarAppearance(panel, eleConfig, contentW) end)
+        end
+        AppendPanel(function(panel) self:RenderText(panel, eleConfig, topEleConfig, contentW) end)
+        parent:SetHeight(height)
     elseif tabKey == "text" then
         self:RenderText(parent, eleConfig, topEleConfig, contentW)
     elseif tabKey == "create" then
@@ -881,6 +1419,51 @@ function CF:RenderBarSettings(parent, eleConfig, contentW)
     iconInput = GUI:VGroup(parent, L["Element Icon ID or Path"], iconInput)
     yOff = LayoutRow({titleInput, iconInput}, parent, yOff, PADDING + 10)
 
+    -- Flyout mode
+    local flyoutSwitch = GUI:CreateSwitch(parent, {
+        label = L["Flyout"],
+        get = function() return eleConfig.flyout == true end,
+        set = function(v)
+            eleConfig.flyout = v or nil
+            HbFrame:ReloadEframeUI(eleConfig)
+            self:BuildTabs(eleConfig)
+            self:SelectTab(self.selectedTabKey)
+        end,
+    })
+    yOff = LayoutWidget(flyoutSwitch, parent, yOff, PADDING + 10)
+    parent:SetHeight(math_abs(yOff) + PADDING)
+end
+
+-- 中文注释：按钮栏外观独立承载尺寸、排列、边框和位置设置。
+function CF:RenderBarAppearance(parent, eleConfig, contentW)
+    local yOff = -PADDING
+    local qualitySwitch = GUI:CreateSwitch(parent, {
+        label = L["Show Item Quality Color"],
+        get = function() return eleConfig.isShowQualityBorder end,
+        set = function(v)
+            eleConfig.isShowQualityBorder = v
+            HbFrame:ReloadEframeUI(eleConfig)
+        end,
+    })
+    yOff = LayoutWidget(qualitySwitch, parent, yOff, PADDING + 10)
+
+    -- Growth direction
+    local growthOpts = {}
+    for k, v in pairs(const.GrowthOptions) do
+        tinsert(growthOpts, { value = k, text = v })
+    end
+    local growthDD = GUI:CreateDropdown(parent, {
+        width = 160,
+        options = growthOpts,
+        get = function() return eleConfig.elesGrowth end,
+        set = function(v)
+            eleConfig.elesGrowth = v
+            HbFrame:ReloadEframeUI(eleConfig)
+        end,
+    })
+    growthDD = GUI:VGroup(parent, L["Direction of elements growth"], growthDD)
+    yOff = LayoutWidget(growthDD, parent, yOff, PADDING + 10)
+
     -- Icon size (same row)
     local iconWSlider = GUI:CreateSlider(parent, {
         label = L["Icon Width"],
@@ -902,6 +1485,19 @@ function CF:RenderBarSettings(parent, eleConfig, contentW)
         end,
     })
     yOff = LayoutRow({iconWSlider, iconHSlider}, parent, yOff, PADDING + 10)
+
+    -- 中文注释：锚点与偏移属于高级设置，仅保存本次窗口的展开状态，不修改配置结构。
+    local advanced = GUI:CreateButton(parent, (self.showAdvancedPosition and "− " or "+ ") .. L["Advanced Position Settings"], contentW - 48, 28)
+    advanced:SetPoint("TOPLEFT", parent, "TOPLEFT", PADDING + 10, yOff)
+    advanced:SetScript("OnClick", function()
+        self.showAdvancedPosition = not self.showAdvancedPosition
+        self:SelectTab(self.selectedTabKey)
+    end)
+    yOff = yOff - 42
+    if not self.showAdvancedPosition then
+        parent:SetHeight(math_abs(yOff) + PADDING)
+        return
+    end
 
     -- === Position Section ===
     yOff = SectionDivider(parent, L["Position"], yOff, contentW - 20)
@@ -1283,6 +1879,8 @@ function CF:RenderElementSettings(parent, eleConfig, topEleConfig, contentW)
         yOff = LayoutRow({titleInput, iconInput}, parent, yOff, PADDING + 10)
 
         local script = E:ToScript(eleConfig)
+        -- 中文注释：内置列表只允许编辑通用属性，不暴露脚本内容。
+        if not script.extraAttr.builtinId then
         local scriptInput = GUI:CreateMultiLineInput(parent, {
             label = L["Script"], width = contentW - 40, height = 200,
             get = function() return script.extraAttr and script.extraAttr.script or "" end,
@@ -1305,6 +1903,7 @@ function CF:RenderElementSettings(parent, eleConfig, topEleConfig, contentW)
             end,
         })
         yOff = LayoutWidget(scriptInput, parent, yOff, PADDING + 10)
+        end
 
     elseif eleConfig.type == const.ELEMENT_TYPE.MACRO then
         -- ============== MACRO: title, icon, multiline macro content =============
@@ -1472,14 +2071,16 @@ function CF:RenderDisplay(parent, eleConfig, topEleConfig, contentW)
     -- Display Rule
     yOff = SectionDivider(parent, L["Display Rule"], yOff, contentW - 20)
 
-    local ruleOpts = {}
-    for k, v in pairs(const.DisplayStateRuleOptions) do
-        tinsert(ruleOpts, { value = k, text = v })
-    end
+    -- 中文注释：规则说明改为标签旁问号悬浮提示，正文只保留设置项。
+    local ruleOpts = {
+        { value = "hide", text = L["Hide Button"] },
+        { value = "gray", text = L["Desaturate Icon"] },
+    }
 
     -- Unlearned (switch + dropdown same row)
     local unlearnedSwitch = GUI:CreateSwitch(parent, {
         label = L["Not Owned"],
+        help = L["Not Owned Rule Help"],
         get = function() return eleConfig.displayRule and eleConfig.displayRule.unlearned ~= nil end,
         set = function(v)
             if not eleConfig.displayRule then eleConfig.displayRule = {} end
@@ -1499,7 +2100,7 @@ function CF:RenderDisplay(parent, eleConfig, topEleConfig, contentW)
             get = function() return eleConfig.displayRule.unlearned end,
             set = function(v) eleConfig.displayRule.unlearned = v end,
         })
-        yOff = LayoutRow({unlearnedSwitch, unlearnedDD}, parent, yOff, PADDING + 10)
+        yOff = LayoutRow({unlearnedSwitch, unlearnedDD}, parent, yOff, PADDING + 10, nil, { rightGroup = true })
     else
         yOff = LayoutWidget(unlearnedSwitch, parent, yOff, PADDING + 10)
     end
@@ -1507,6 +2108,7 @@ function CF:RenderDisplay(parent, eleConfig, topEleConfig, contentW)
     -- Unusable (switch + dropdown same row)
     local unusableSwitch = GUI:CreateSwitch(parent, {
         label = L["Not Usable"],
+        help = L["Not Usable Rule Help"],
         get = function() return eleConfig.displayRule and eleConfig.displayRule.unusable ~= nil end,
         set = function(v)
             if not eleConfig.displayRule then eleConfig.displayRule = {} end
@@ -1526,52 +2128,9 @@ function CF:RenderDisplay(parent, eleConfig, topEleConfig, contentW)
             get = function() return eleConfig.displayRule.unusable end,
             set = function(v) eleConfig.displayRule.unusable = v end,
         })
-        yOff = LayoutRow({unusableSwitch, unusableDD}, parent, yOff, PADDING + 10)
+        yOff = LayoutRow({unusableSwitch, unusableDD}, parent, yOff, PADDING + 10, nil, { rightGroup = true })
     else
         yOff = LayoutWidget(unusableSwitch, parent, yOff, PADDING + 10)
-    end
-
-    -- BAR-only: quality border, growth direction
-    if isRoot then
-        local qualitySwitch = GUI:CreateSwitch(parent, {
-            label = L["Show Item Quality Color"],
-            get = function() return eleConfig.isShowQualityBorder end,
-            set = function(v)
-                eleConfig.isShowQualityBorder = v
-                HbFrame:ReloadEframeUI(eleConfig)
-            end,
-        })
-        yOff = LayoutWidget(qualitySwitch, parent, yOff, PADDING + 10)
-
-        -- Growth direction
-        local growthOpts = {}
-        for k, v in pairs(const.GrowthOptions) do
-            tinsert(growthOpts, { value = k, text = v })
-        end
-        local growthDD = GUI:CreateDropdown(parent, {
-            width = 160,
-            options = growthOpts,
-            get = function() return eleConfig.elesGrowth end,
-            set = function(v)
-                eleConfig.elesGrowth = v
-                HbFrame:ReloadEframeUI(eleConfig)
-            end,
-        })
-        growthDD = GUI:VGroup(parent, L["Direction of elements growth"], growthDD)
-        yOff = LayoutWidget(growthDD, parent, yOff, PADDING + 10)
-
-        -- Flyout mode
-        local flyoutSwitch = GUI:CreateSwitch(parent, {
-            label = L["Flyout"],
-            get = function() return eleConfig.flyout == true end,
-            set = function(v)
-                eleConfig.flyout = v or nil
-                HbFrame:ReloadEframeUI(eleConfig)
-                self:BuildTabs(eleConfig)
-                self:SelectTab(self.selectedTabKey)
-            end,
-        })
-        yOff = LayoutWidget(flyoutSwitch, parent, yOff, PADDING + 10)
     end
 
     parent:SetHeight(math_abs(yOff) + PADDING)
@@ -1691,6 +2250,44 @@ function CF:RenderText(parent, eleConfig, topEleConfig, contentW)
     })
     yOff = LayoutWidget(countSwitch, parent, yOff, PADDING + 10)
 
+    -- 中文注释：两类覆盖文字复用同一组位置控件，继承规则与现有文本设置一致。
+    local anchors = {}
+    for _, point in ipairs({"TOPLEFT", "TOP", "TOPRIGHT", "LEFT", "CENTER", "RIGHT", "BOTTOMLEFT", "BOTTOM", "BOTTOMRIGHT"}) do
+        anchors[#anchors + 1] = {value=point, text=(const.AnchorPosOptions and const.AnchorPosOptions[point]) or point}
+    end
+    for _, entry in ipairs({{key="keybind", label="Shortcut Text Position", anchor="TOPRIGHT"},
+        {key="count", label="Count / Charges Position", anchor="BOTTOMRIGHT"}}) do
+        local key, defaultAnchor = entry.key, entry.anchor
+        local function GetSettings()
+            return eleConfig.overlayText and eleConfig.overlayText[key] or {}
+        end
+        local function SetSetting(field, value)
+            eleConfig.overlayText = eleConfig.overlayText or {}
+            eleConfig.overlayText[key] = eleConfig.overlayText[key] or {}
+            eleConfig.overlayText[key][field] = value
+            HbFrame:ReloadEframeUI(updateId)
+        end
+        yOff = SectionDivider(parent, L[entry.label], yOff, contentW - 20)
+        local anchor = GUI:CreateDropdown(parent, {width=140, options=anchors,
+            get=function() return GetSettings().anchor or defaultAnchor end,
+            set=function(v) SetSetting("anchor", v) end})
+        yOff = LayoutWidget(anchor, parent, yOff, PADDING + 10)
+        -- 中文注释：复用位置相对偏移的滑动加输入组件，默认值与按钮实际渲染保持一致。
+        local offsetSliders = {}
+        for _, axis in ipairs({"x", "y"}) do
+            local field = axis
+            local defaultValue = field == "x" and -1 or (key == "keybind" and -3 or 4)
+            local currentValue = GetSettings()[field] or defaultValue
+            offsetSliders[#offsetSliders + 1] = GUI:CreateSlider(parent, {
+                label = L[field == "x" and "Horizontal Offset" or "Vertical Offset"],
+                min = math_min(-100, currentValue), max = math_max(100, currentValue), step = 1,
+                get = function() return GetSettings()[field] or defaultValue end,
+                set = function(v) SetSetting(field, v) end,
+            })
+        end
+        yOff = LayoutRow(offsetSliders, parent, yOff, PADDING + 10)
+    end
+
     parent:SetHeight(math_abs(yOff) + PADDING)
 end
 
@@ -1705,53 +2302,40 @@ function CF:RenderCreate(parent, eleConfig, contentW)
     EnsureModules()
     local yOff = -PADDING
 
-    -- Sub-tabs
-    local subTabs = {
-        { key = "item",      label = L["Item"] },
-        { key = "itemgroup", label = L["ItemGroup"] },
-        { key = "macro",     label = L["Macro"] },
-        { key = "script",    label = L["Script"] },
-    }
+    -- 中文注释：创建错误在表单内显示，保留输入；异步回调只更新仍在编辑的创建页。
+    local feedback = GUI:CreateDescription(parent, "", contentW - 48)
+    feedback:SetTextColor(1, 0.48, 0.34, 1)
+    local function ShowCreateError(message)
+        if self.selectedTabKey ~= "create" or not self.selectedNode or self.selectedNode.eleConfig ~= eleConfig then return end
+        feedback:SetText(message or "")
+        parent:SetHeight(math_abs(yOff) + PADDING + feedback:GetStringHeight() + 12)
+        if self.contentScroll.Refresh then self.contentScroll:Refresh() end
+    end
+    -- 中文注释：创建完成后按对象定位新节点，并同步展开树、预览和内容表单。
+    local function FinishCreate(element)
+        self:SelectPreviewElement(element)
+    end
 
+    -- 中文注释：类型由标题区添加菜单直接决定，不再要求玩家切换创建页和物品类型。
     local sub = CF._createSubTab or "item"
+    local labels = { spell = L["Spell"], item = L["Item"], macro = L["Macro"], script = L["Script"], builtin = L["Built-in"] }
+    yOff = SectionDivider(parent, L["Add Button"] .. " · " .. (labels[sub] or L["ItemGroup"]), yOff, contentW - 20)
 
-    local tg = GUI:CreateTabGroup(parent, subTabs, {
-        width = contentW - 20,
-        height = 26,
-        selected = sub,
-        onClick = function(key)
-            CF._createSubTab = key
-            self:SelectTab("create")
-        end,
-    })
-    tg.frame:SetPoint("TOPLEFT", parent, "TOPLEFT", PADDING + 10, yOff)
-
-    yOff = yOff - 26 - 10
-
-    if sub == "item" then
-        -- === Create Item ===
-        if not CF._createState.item then
-            CF._createState.item = { itemType = const.ITEM_TYPE.ITEM }
-        end
-        local s = CF._createState.item
-
-        local itOpts = {}
-        for k, v in pairs(const.ItemTypeOptions) do
-            tinsert(itOpts, { value = k, text = v })
-        end
-        local typeDD = GUI:CreateDropdown(parent, {
-            width = 160,
-            options = itOpts,
-            get = function() return s.itemType end,
-            set = function(v) s.itemType = v end,
-        })
-        typeDD = GUI:VGroup(parent, L["Item Type"], typeDD)
+    if sub == "item" or sub == "spell" then
+        if not CF._createState[sub] then CF._createState[sub] = {} end
+        local s = CF._createState[sub]
+        s.itemType = sub == "spell" and const.ITEM_TYPE.SPELL or const.ITEM_TYPE.ITEM
 
         local valInput = GUI:CreateInput(parent, {
             get = function() return s.itemVal or "" end,
             set = function(v)
                 s.itemVal = v
+                ShowCreateError(nil)
+                -- 中文注释：请求序号使后提交的输入取代旧重试，防止重复创建或使用过期输入。
+                s.request = (s.request or 0) + 1
+                local request = s.request
                 -- Auto-create on input (matching original Config.lua behavior)
+                if sub == "spell" then v = tostring(v):match("spell:(%d+)") or v end
                 local itemType = s.itemType or const.ITEM_TYPE.ITEM
                 local r = Config.VerifyItemAttr(itemType, v)
                 if r:is_ok() then
@@ -1764,12 +2348,13 @@ function CF:RenderCreate(parent, eleConfig, contentW)
                     tinsert(eleConfig.elements, item)
                     HbFrame:ReloadEframeUI(eleConfig)
                     s.itemVal = nil
-                    self:Refresh()
+                    FinishCreate(item)
                 else
                     -- Async retry for ITEM/EQUIPMENT/TOY
                     if itemType == const.ITEM_TYPE.ITEM or itemType == const.ITEM_TYPE.EQUIPMENT or itemType == const.ITEM_TYPE.TOY then
                         local attempts = 0
                         local function retryVerify()
+                            if s.request ~= request or self.selectedTabKey ~= "create" or not self.selectedNode or self.selectedNode.eleConfig ~= eleConfig then return end
                             attempts = attempts + 1
                             local r2 = Config.VerifyItemAttr(itemType, v)
                             if r2:is_ok() then
@@ -1782,22 +2367,32 @@ function CF:RenderCreate(parent, eleConfig, contentW)
                                 tinsert(eleConfig.elements, item)
                                 HbFrame:ReloadEframeUI(eleConfig)
                                 s.itemVal = nil
-                                self:Refresh()
+                                FinishCreate(item)
                             elseif attempts < 8 then
                                 C_Timer.After(0.2, retryVerify)
                             else
-                                Config.ShowErrorDialog(L["Invalid item input, please check and re-enter."])
+                                ShowCreateError(L["Invalid item input, please check and re-enter."])
                             end
                         end
                         C_Timer.After(0.2, retryVerify)
                     else
-                        Config.ShowErrorDialog(r:unwrap_err())
+                        ShowCreateError(r:unwrap_err())
                     end
                 end
             end,
         })
-        valInput = GUI:VGroup(parent, L["Item name or item id"], valInput)
-        yOff = LayoutRow({typeDD, valInput}, parent, yOff, PADDING + 10)
+        -- 中文注释：只为创建输入启用拖入，不改变其他文本框的输入含义。
+        valInput.editbox:SetScript("OnReceiveDrag", function(editbox)
+            local kind, id, _, spellID = GetCursorInfo()
+            local value = sub == "spell" and kind == "spell" and spellID or sub == "item" and kind == "item" and id
+            if value then
+                editbox:SetText(tostring(value))
+                editbox:SetFocus()
+                ClearCursor()
+            end
+        end)
+        valInput = GUI:VGroup(parent, sub == "spell" and L["Spell name or spell id"] or L["Item name or item id"], valInput)
+        yOff = LayoutWidget(valInput, parent, yOff, PADDING + 10)
 
     elseif sub == "itemgroup" then
         -- === Create ItemGroup ===
@@ -1826,7 +2421,7 @@ function CF:RenderCreate(parent, eleConfig, contentW)
                     tinsert(eleConfig.elements, newIG)
                     HbFrame:ReloadEframeUI(eleConfig)
                     s.title = nil
-                    self:Refresh()
+                    FinishCreate(newIG)
                 end
             end,
         })
@@ -1850,10 +2445,15 @@ function CF:RenderCreate(parent, eleConfig, contentW)
             label = L["Macro"], width = contentW - 40, height = 200,
             get = function() return s.content or "" end,
             validate = function(val)
+                s.content = val
+                if not s.title or strtrim(s.title) == "" then
+                    ShowCreateError(L["Enter a button title before applying content."])
+                    return false
+                end
                 if Macro and Macro.Ast then
                     local macroAstR = Macro:Ast(val)
                     if macroAstR:is_err() then
-                        Config.ShowErrorDialog(macroAstR:unwrap_err())
+                        ShowCreateError(macroAstR:unwrap_err())
                         return false
                     end
                     addon.G.tmpMacroAst = macroAstR:unwrap()
@@ -1879,12 +2479,29 @@ function CF:RenderCreate(parent, eleConfig, contentW)
                     HbFrame:ReloadEframeUI(eleConfig)
                     s.title = nil
                     s.content = nil
-                    self:Refresh()
+                    FinishCreate(newMacro)
                 end
             end,
         })
         yOff = LayoutWidget(contentInput, parent, yOff, PADDING + 10)
 
+    elseif sub == "builtin" then
+        -- 中文注释：分类按钮复用创建完成流程，保存稳定标识而非复制脚本。
+        for _, entry in ipairs({
+            {id="foodDrink", label="Food and Drink"}, {id="bandage", label="Bandages"},
+            {id="scroll", label="Scrolls"}, {id="potion", label="Potions"},
+        }) do
+            local builtinId, title = entry.id, L[entry.label]
+            local button = GUI:CreateButton(parent, title, 220, 30)
+            button:SetScript("OnClick", function()
+                local element = E:New(Config.GetNewElementTitle(title, eleConfig.elements), const.ELEMENT_TYPE.SCRIPT)
+                element.extraAttr = {builtinId = builtinId}
+                tinsert(eleConfig.elements, element)
+                HbFrame:ReloadEframeUI(eleConfig)
+                FinishCreate(element)
+            end)
+            yOff = LayoutWidget(button, parent, yOff, PADDING + 10)
+        end
     elseif sub == "script" then
         -- === Create Script ===
         if not CF._createState.script then CF._createState.script = {} end
@@ -1902,9 +2519,14 @@ function CF:RenderCreate(parent, eleConfig, contentW)
             label = L["Script"], width = contentW - 40, height = 200,
             get = function() return s.content or "" end,
             validate = function(val)
+                s.content = val
+                if not s.title or strtrim(s.title) == "" then
+                    ShowCreateError(L["Enter a button title before applying content."])
+                    return false
+                end
                 local func, err = loadstring(val)
                 if not func then
-                    Config.ShowErrorDialog(L["Illegal script."] .. " " .. tostring(err))
+                    ShowCreateError(L["Illegal script."] .. " " .. tostring(err))
                     return false
                 end
                 return true
@@ -1921,13 +2543,14 @@ function CF:RenderCreate(parent, eleConfig, contentW)
                     HbFrame:ReloadEframeUI(eleConfig)
                     s.title = nil
                     s.content = nil
-                    self:Refresh()
+                    FinishCreate(newScript)
                 end
             end,
         })
         yOff = LayoutWidget(contentInput, parent, yOff, PADDING + 10)
     end
 
+    feedback:SetPoint("TOPLEFT", parent, "TOPLEFT", PADDING + 10, yOff)
     parent:SetHeight(math_abs(yOff) + PADDING)
 end
 
@@ -2263,7 +2886,7 @@ end
 function CF:OnAddBar()
     local E = addon:GetModule("Element")
     if E and E.New then
-        local newBar = E:New(L["Bar"], const.ELEMENT_TYPE.BAR)
+        local newBar = E:New(L["Button Bar"], const.ELEMENT_TYPE.BAR)
         tinsert(addon.db.profile.elements, newBar)
         HbFrame:AddEframe(newBar)
         local barIdx = #addon.db.profile.elements
@@ -2432,30 +3055,25 @@ function CF:ShowContextMenu(anchor, nodeInfo)
     local isBar = nodeInfo.childIndex == nil
     local elements = addon.db.profile.elements
 
-    local canUp = isBar and (nodeInfo.barIndex > 1) or (not isBar and nodeInfo.childIndex > 1)
-    local canDown
-    if isBar then
-        canDown = elements and nodeInfo.barIndex < #elements
-    else
-        canDown = nodeInfo.topEleConfig.elements and nodeInfo.childIndex < #nodeInfo.topEleConfig.elements
-    end
+    -- 中文注释：顺序由拖拽修改，菜单不再提供上移下移。
+    local menuItems = {}
 
-    local menuItems = {
-        {
-            text = L["Move Up"],
-            disabled = not canUp,
-            func = function()
-                self:OnMoveUp(nodeInfo)
-            end,
-        },
-        {
-            text = L["Move Down"],
-            disabled = not canDown,
-            func = function()
-                self:OnMoveDown(nodeInfo)
-            end,
-        },
-    }
+    if isBar then
+        local createItems = {}
+        for _, entry in ipairs({{key="spell",label=L["Spell"]},{key="item",label=L["Item"]},{key="macro",label=L["Macro"]},{key="builtin",label=L["Built-in"]},{key="script",label=L["Script"]}}) do
+            local key = entry.key
+            if key == "builtin" then
+                createItems[#createItems+1] = {text=entry.label, children=self:GetBuiltinAddOptions(nodeInfo.eleConfig)}
+            else
+                createItems[#createItems+1] = {text=entry.label, func=function()
+                    self:SelectNode(nodeInfo)
+                    self._createSubTab = key
+                    self:SelectTab("create")
+                end}
+            end
+        end
+        table.insert(menuItems, 1, {text=L["Add Button"], children=createItems})
+    end
 
     if not isBar then
         table.insert(menuItems, {
@@ -2496,6 +3114,7 @@ function CF:ShowContextMenu(anchor, nodeInfo)
         })
     end
 
+    if isBar then
     table.insert(menuItems, {
         text = L["Delete"],
         func = function()
@@ -2512,6 +3131,8 @@ function CF:ShowContextMenu(anchor, nodeInfo)
             end
         end,
     })
+
+    end
 
     -- 右键菜单改为 GUI 自绘多级菜单，支持 hover 展开子菜单。
     GUI:OpenCascadingMenu(anchor, menuItems, { width = 180, itemHeight = 24 })
@@ -2531,7 +3152,7 @@ function CF:Refresh()
         if self.placeholder then self.placeholder:Hide() end
         for _, btn in ipairs(self.tabButtons) do btn:Hide() end
         -- Show hint when nothing selected
-        local hint = GUI:CreateText(self.contentChild, L["Select an element from the left tree to edit its settings."], GUI.Fonts.size_normal)
+        local hint = GUI:CreateText(self.contentChild, L["Select a preview group or button to edit its settings."], GUI.Fonts.size_normal)
         hint:SetPoint("TOPLEFT", self.contentChild, "TOPLEFT", PADDING + 10, -PADDING)
         hint:SetWidth((self.rightPanel:GetWidth() or 400) - 60)
         hint:SetTextColor(unpack(GUI.Colors.disabled))
@@ -2544,6 +3165,9 @@ end
 function CF:ShowImportView()
     self.selectedNode = nil
     self.selectedTabKey = nil
+    self.isImportView = true
+    self:RefreshPreview()
+    self:RefreshHeader()
     -- Deselect tree nodes
     if self.treeButtons then
         for _, tb in ipairs(self.treeButtons) do
@@ -2554,6 +3178,8 @@ function CF:ShowImportView()
     self:ClearContent()
     if self.placeholder then self.placeholder:Hide() end
     for _, btn in ipairs(self.tabButtons) do btn:Hide() end
+    if self.tabBar then self.tabBar:Hide() end
+    if self.LayoutRightPanel then self.LayoutRightPanel() end
     self:RenderImport(self.contentChild, (self.rightPanel:GetWidth() or 400) - 20)
 end
 

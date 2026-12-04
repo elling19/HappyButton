@@ -82,10 +82,11 @@ L["Main frame"] = true
 L["Left-click to drag and move, right-click to exit edit mode."] = true
 L["Element Settings"] = true
 L["Bar Elements"] = true
+L["Configuration List"] = true
 L["Bar"] = true
 L["ItemGroup"] = true
 L["Script"] = true
-L["New Bar"] = true
+L["New Bar"] = "New Button Bar"
 L["New ItemGroup"] = true
 L["New Item"] = true
 L["New Script"] = true
@@ -300,3 +301,53 @@ L["The newly created button do not immediately respond to key bindings and requi
 L["Macro Error"] = true
 L["Macro Error: Invalid equipment slot: %s"] = true
 L["Macro Error: Can not find this identifier: %s"] = true
+L["Add Button"] = true
+L["Spell name or spell id"] = true
+
+-- 配置即时预览
+L["Live Preview"] = true
+L["Preview uses sample values; actions are disabled."] = "Click a preview button to edit its settings. Values are examples; actions are disabled."
+
+-- 展示规则说明与动作名称
+L["Hide Button"] = "Hide Button"
+L["Desaturate Icon"] = "Desaturate Icon"
+L["Display Rule Explanation"] = "Not owned: the spell is not learned or the item is absent from your bags. Equipment also checks equipped items; toys and mounts check collection status.\nNot usable: the game reports that the action cannot currently be used, for example due to insufficient resources or unmet requirements. This rule does not separately check cooldowns or target range.\nRules apply to the spell or item currently shown by the button. Not owned takes priority when both rules match. Defaults when enabled: hide when not owned; desaturate when not usable."
+
+-- 玩家视角的配置导航
+L["Button Bar"] = "Button Bar"
+L["Button Content"] = "Content"
+L["Appearance and Rules"] = "Appearance and Rules"
+L["Advanced Events"] = "Advanced Events"
+L["Advanced Position Settings"] = "Advanced Position Settings"
+
+-- 展示规则问号提示
+L["Not Owned Rule Help"] = "Applies to the spell or item shown: an unlearned spell, an item absent from bags (equipment also checks equipped items), or an uncollected toy or mount. Takes priority over not usable. Hides the button by default when enabled."
+L["Not Usable Rule Help"] = "Uses game-reported usability, such as insufficient resources or unmet requirements. Does not separately check cooldowns or target range. Applies to the spell or item shown. Desaturates the icon by default when enabled; not owned takes priority."
+
+L["Enter a button title before applying content."] = true
+
+-- 分组预览导航
+L["Button Bar Previews"] = true
+L["Preview Navigation Help"] = "Click to edit, drag to reorder, or drop onto another button bar in the left list to move it. Right-click to manage."
+L["Select a preview group or button to edit its settings."] = true
+
+L["Button Bar List"] = true
+
+L["Preview Interaction Help"] = "Click a title or icon to edit. Drag to reorder, or drop onto another bar in the left list to move. Use the title cross to delete and the final plus to add. Preview does not execute actions; dynamic values are examples."
+
+-- 内置物品列表分类。
+L["Built-in"] = "Built-in"
+L["Food and Drink"] = "Food and Drink"
+L["Bandages"] = "Bandages"
+L["Scrolls"] = "Scrolls"
+L["Potions"] = "Potions"
+
+-- 图标覆盖文字的位置设置。
+L["Shortcut Text Position"] = "Shortcut Text Position"
+L["Count / Charges Position"] = "Count / Charges Position"
+L["Horizontal Offset"] = "Horizontal Offset"
+L["Vertical Offset"] = "Vertical Offset"
+
+-- 按内容、外观和显示规则划分配置页。
+L["Appearance"] = "Appearance"
+L["Display Rules"] = "Display Rules"

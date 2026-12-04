@@ -308,6 +308,11 @@ function E:GetEvents(config, rootConfig)
         E:MergeEvents(events, E:GetMacroEvents(macro.extraAttr))
     end
     if config.type == const.ELEMENT_TYPE.SCRIPT then
+        -- 中文注释：内置列表自动监听背包及异步物品信息，用户无需设置事件。
+        if config.extraAttr and config.extraAttr.builtinId then
+            E:MergeEvents(events, {BAG_UPDATE = {}, BAG_UPDATE_DELAYED = {}, GET_ITEM_INFO_RECEIVED = {},
+                ITEM_DATA_LOAD_RESULT = {}, PLAYER_ENTERING_WORLD = {}})
+        end
         -- 脚本类型自动增加玩家施法完成事件
         E:MergeEvents(events, {["UNIT_SPELLCAST_SUCCEEDED"] = {{"player", }, }})
     end

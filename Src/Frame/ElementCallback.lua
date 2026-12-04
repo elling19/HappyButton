@@ -293,6 +293,38 @@ end
 ---@param lastCbResults CbResult[]
 ---@return CbResult[]
 function ECB.CallbackOfScriptMode(element, lastCbResults)
+    -- 中文注释：内置列表直接按物品分类扫描背包，不编译或执行用户脚本。
+    local builtinId = element.extraAttr and element.extraAttr.builtinId
+    if builtinId then
+        local subclasses = {
+            foodDrink = Enum.ItemConsumableSubclass.Fooddrink,
+            bandage = Enum.ItemConsumableSubclass.Bandage,
+            scroll = Enum.ItemConsumableSubclass.Scroll,
+            potion = Enum.ItemConsumableSubclass.Potion,
+        }
+        local results, seen = {}, {}
+        local subclass = subclasses[builtinId]
+        if not subclass then return results end
+        for bag = 0, NUM_BAG_SLOTS do
+            for slot = 1, C_Container.GetContainerNumSlots(bag) do
+                local id = C_Container.GetContainerItemID(bag, slot)
+                if id and not seen[id] then
+                    local name, _, _, _, _, _, _, _, _, icon, _, classID, subclassID = C_Item.GetItemInfo(id)
+                    if classID == Enum.ItemClass.Consumable and subclassID == subclass then
+                        seen[id] = true
+                        results[#results + 1] = {icon = icon, text = name,
+                            item = {id = id, type = const.ITEM_TYPE.ITEM, name = name, icon = icon}}
+                    elseif not name then
+                        -- 中文注释：请求未缓存信息，收到物品信息事件后重新生成列表。
+                        C_Item.RequestLoadItemDataByID(id)
+                    end
+                end
+            end
+        end
+        -- 中文注释：按物品编号稳定排序，避免背包整理改变按钮顺序。
+        table.sort(results, function(a, b) return a.item.id < b.item.id end)
+        return results
+    end
     local script = E:ToScript(element)
     local cbResults = {} ---@type CbResult[]
     local func, loadstringErr = loadstring(script.extraAttr.script)

@@ -368,6 +368,26 @@ function Btn:UpdateRegisterForClicks()
     end
 end
 
+-- 中文注释：参考 EllesmereUI 普通动作条，覆盖文字统一为 12 号描边白字且不叠加阴影。
+-- 使用本地字体与通用 OUTLINE 标志，保持中文字体兼容且不依赖其他插件。
+function Btn:ApplyOverlayFont(fontString)
+    fontString:SetFont(FONT_PATH, 12, "OUTLINE")
+    fontString:SetTextColor(1, 1, 1, 1)
+    fontString:SetShadowColor(0, 0, 0, 0)
+    fontString:SetShadowOffset(0, 0)
+end
+
+-- 中文注释：快捷键与数量共用锚点和偏移设置，未配置时保留原有位置。
+function Btn:ApplyOverlayPosition(fontString, kind, defaultAnchor, defaultX, defaultY)
+    local config = self.CbInfo.p.isUseRootTexts == false and self.CbInfo.p or self.EFrame.Config
+    local settings = config.overlayText and config.overlayText[kind] or {}
+    local anchor = settings.anchor or defaultAnchor
+    self:ApplyOverlayFont(fontString)
+    fontString:ClearAllPoints()
+    fontString:SetPoint(anchor, self.Button, anchor, settings.x or defaultX, settings.y or defaultY)
+    fontString:SetJustifyH(anchor:find("LEFT") and "LEFT" or anchor:find("RIGHT") and "RIGHT" or "CENTER")
+end
+
 -- 按键绑定
 ---@param event EventString
 function Btn:UpdateBindkey(event)
@@ -386,6 +406,8 @@ function Btn:UpdateBindkey(event)
             self.BindkeyString:SetShadowColor(0, 0, 0, 0.95)
             self.BindkeyString:SetShadowOffset(1, -1)
         end
+        local margin = self.EFrame.BindkeyMargin or self:GetDynamicMargin(0.06, 2, 8)
+        self:ApplyOverlayPosition(self.BindkeyString, "keybind", "TOPRIGHT", -1, -3)
         if self.BindKey ~= bindKey.key then
             self:SetOverrideBinding(bindKey.key)
             self.BindkeyString:SetText(self:GetBindKeyShort(bindKey.key))
@@ -537,7 +559,7 @@ function Btn:UpdateTexts()
                 self:ApplyFontStyle(fString, 0.30, 11, 24)
             elseif text.text == "%s" then
                 -- 创建时按字体大小计算固定尺寸，避免战斗中 GetStringWidth 返回秘密值
-                local countFontSize = self.EFrame.CountFontSize or self:GetDynamicFontSize(0.36, 12, 28)
+                local countFontSize = 12
                 self:ApplyFontStyleBySize(fString, countFontSize)
                 textFrame:SetSize(countFontSize * 4, countFontSize * 1.5)
             end
@@ -593,7 +615,8 @@ function Btn:UpdateTexts()
                 fString:SetText("")
             end
             textFrame:ClearAllPoints()
-            textFrame:SetPoint("BOTTOMRIGHT", self.Button, "BOTTOMRIGHT", -2, 2)
+            textFrame:SetAllPoints(self.Button)
+            self:ApplyOverlayPosition(fString, "count", "BOTTOMRIGHT", -1, 4)
         end
     end
     if #texts < #self.Texts then
