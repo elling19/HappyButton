@@ -335,7 +335,7 @@ L["Select a preview group or button to edit its settings."] = "点击预览分�
 
 L["Button Bar List"] = "按钮栏列表"
 
-L["Preview Interaction Help"] = "点击标题或图标打开设置，拖拽调整顺序；拖到左侧其他按钮栏可移入该栏。标题旁叉号删除，末尾加号添加。预览不执行技能、物品、宏或脚本，动态数值仅作示意。"
+L["Preview Interaction Help"] = "点击图标打开设置，悬停查看名称，拖拽调整顺序；拖到左侧其他按钮栏可移入该栏。右键管理或删除，末尾加号添加，滚轮查看超出的条目。预览不执行技能、物品、宏或脚本，动态数值仅作示意。"
 
 -- 内置物品列表分类。
 L["Built-in"] = "内置"
@@ -353,3 +353,15 @@ L["Vertical Offset"] = "纵向偏移"
 -- 按内容、外观和显示规则划分配置页。
 L["Appearance"] = "外观"
 L["Display Rules"] = "显示规则"
+
+-- 中文注释：配置预览中的脚本来源与结果说明。
+L["Preview Script Result Count"] = "共返回 %d 个图标，已全部展开显示。"
+L["Preview Script No Results"] = "暂无缓存结果，此槽位代表该脚本。"
+
+-- 中文注释：来源分组换行后的续接标记。
+L["Preview Continued"] = "（续）"
+
+-- 中文注释：内置消耗品分类名称。
+L["Healing Potions"] = "回血药水"
+L["Mana Potions"] = "回蓝药水"
+L["Flasks"] = "合剂"

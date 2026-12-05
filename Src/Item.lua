@@ -399,3 +399,34 @@ function Item:GetCooldown(itemAttr)
     end
     return nil
 end
+
+-- 中文注释：任务物品及背包中带任务标记的物品统一显示右上角叹号，技能不参与判定。
+function Item:UpdateQuestOverlay(button, item)
+    local isQuest = false
+    if item and item.id and item.type ~= const.ITEM_TYPE.SPELL and item.type ~= const.ITEM_TYPE.MOUNT and item.type ~= const.ITEM_TYPE.PET then
+        local _, _, _, _, _, classID = Api.GetItemInfoInstant(item.id)
+        isQuest = classID == 12
+        -- 中文注释：部分任务道具属于普通物品分类，需要读取背包槽位的任务标记补充识别。
+        if not isQuest and C_Container.GetContainerItemQuestInfo then
+            for bag = 0, NUM_BAG_SLOTS do
+                for slot = 1, C_Container.GetContainerNumSlots(bag) do
+                    if C_Container.GetContainerItemID(bag, slot) == item.id then
+                        local info = C_Container.GetContainerItemQuestInfo(bag, slot)
+                        if info and (info.isQuestItem or info.questID) then isQuest=true; break end
+                    end
+                end
+                if isQuest then break end
+            end
+        end
+    end
+    if not button.hbQuestIcon and isQuest then
+        button.hbQuestIcon = button:CreateTexture(nil, "OVERLAY", nil, 7)
+        button.hbQuestIcon:SetTexture("Interface\\GossipFrame\\AvailableQuestIcon")
+        button.hbQuestIcon:SetPoint("TOPRIGHT", button, "TOPRIGHT", -1, -1)
+    end
+    if button.hbQuestIcon then
+        local size = math.max(10, math.min(16, button:GetWidth()*0.4, button:GetHeight()*0.4))
+        button.hbQuestIcon:SetSize(size, size)
+        button.hbQuestIcon:SetShown(isQuest)
+    end
+end

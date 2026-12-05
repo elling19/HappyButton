@@ -415,3 +415,30 @@ const.EVENT = {
     HB_UPDATE_CONFIG = "HB_UPDATE_CONFIG",  -- 自定义更新配置事件
     HB_FRAME_CHANGE = "HB_FRAME_CHANGE"  -- 框体改变状态
 }
+
+-- 中文注释：内置药水分类使用物品ID集合；新增药水只需在对应集合中补充ID。
+-- 中文注释：未收录或效果不明确的药水仅出现在全部药水中，避免按名称误判。
+-- Forever 基础及易逝药水ID核对来源：
+-- https://github.com/squirtwow/ForeverEnhancedCooldownManager/blob/main/Spells.lua
+const.BuiltinPotionItemIds = {
+    healingPotion = {
+        -- 中文注释：经典旧世各等级、战斗、战场与变色治疗药水。
+        [118]=true, [858]=true, [929]=true, [1710]=true, [3928]=true, [13446]=true,
+        [18839]=true, [17349]=true, [17384]=true, [4596]=true,
+        -- 中文注释：Forever 易逝治疗药水。
+        [268881]=true, [268882]=true, [268883]=true, [223914]=true, [223913]=true,
+        -- 中文注释：外域、诺森德及后续版本的常规治疗药水。
+        [22829]=true, [28100]=true, [32947]=true, [33447]=true, [39671]=true,
+        [43569]=true, [57191]=true, [76097]=true, [109223]=true,
+        [127834]=true, [152494]=true, [169451]=true, [171267]=true,
+    },
+    manaPotion = {
+        -- 中文注释：经典旧世各等级、战斗与战场法力药水。
+        [2455]=true, [3385]=true, [3827]=true, [6149]=true, [13443]=true, [13444]=true,
+        [18841]=true, [17352]=true, [17385]=true,
+        -- 中文注释：外域、诺森德及后续版本的常规法力药水。
+        [22832]=true, [28101]=true, [32948]=true, [33448]=true,
+        [43570]=true, [57192]=true, [76098]=true, [109222]=true,
+        [127835]=true, [152495]=true, [171268]=true,
+    },
+}

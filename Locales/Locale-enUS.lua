@@ -333,7 +333,7 @@ L["Select a preview group or button to edit its settings."] = true
 
 L["Button Bar List"] = true
 
-L["Preview Interaction Help"] = "Click a title or icon to edit. Drag to reorder, or drop onto another bar in the left list to move. Use the title cross to delete and the final plus to add. Preview does not execute actions; dynamic values are examples."
+L["Preview Interaction Help"] = "Click an icon to edit, hover for its name, and drag to reorder or move to another bar in the left list. Right-click to manage or delete, use the final plus to add, and scroll to view more entries. Preview does not execute actions; dynamic values are examples."
 
 -- 内置物品列表分类。
 L["Built-in"] = "Built-in"
@@ -351,3 +351,15 @@ L["Vertical Offset"] = "Vertical Offset"
 -- 按内容、外观和显示规则划分配置页。
 L["Appearance"] = "Appearance"
 L["Display Rules"] = "Display Rules"
+
+-- 中文注释：配置预览中的脚本来源与结果说明。
+L["Preview Script Result Count"] = "Returns %d icons. All results are displayed in the preview."
+L["Preview Script No Results"] = "No cached results; this slot represents the script."
+
+-- 中文注释：来源分组换行后的续接标记。
+L["Preview Continued"] = " (continued)"
+
+-- 中文注释：内置消耗品分类名称。
+L["Healing Potions"] = "Healing Potions"
+L["Mana Potions"] = "Mana Potions"
+L["Flasks"] = "Flasks"

@@ -217,27 +217,27 @@ end)
 -------------------------------------------------------------------------------
 -- Colors & Fonts
 -------------------------------------------------------------------------------
--- 中文注释：暖炭色材质底、清晰的设置行与凹陷控件共同建立层次，职业色仅标记导航位置。
+-- 中文注释：统一扁平主题，纯色深灰表面配合低对比边框，仅交互状态使用蓝色强调。
 GUI.Colors = {
-    bg = {0.13, 0.125, 0.115, 1},
-    nav = {0.12, 0.115, 0.105, 0.78},
-    header = {0.10, 0.095, 0.085, 0.48},
-    border = {0.56, 0.42, 0.24, 0.72},
-    border_highlight = {0.92, 0.71, 0.36, 1},
-    shadow = {0, 0, 0, 0.45},
-    text = {0.94, 0.93, 0.89, 1},
-    text_highlight = {1, 0.96, 0.85, 1},
-    button = {0.085, 0.082, 0.075, 0.98},
-    button_hover = {0.21, 0.20, 0.18, 1},
-    button_active = {0.26, 0.245, 0.21, 1},
-    popup = {0.12, 0.115, 0.105, 1},
-    disabled = {0.64, 0.62, 0.57, 1},
-    enabled = {0.90, 0.70, 0.36, 1},
-    accent = {0.90, 0.70, 0.36, 1},
-    selected = {0.85, 0.80, 0.68, 0.12},
-    selected_strong = {0.85, 0.80, 0.68, 0.24},
-    rowOdd = {0.09, 0.085, 0.075, 0.68},
-    rowEven = {0.19, 0.18, 0.16, 0.58},
+    bg = {0.085, 0.095, 0.11, 1},
+    nav = {0.07, 0.08, 0.095, 1},
+    header = {0.10, 0.115, 0.135, 1},
+    border = {0.23, 0.26, 0.30, 1},
+    border_highlight = {0.35, 0.65, 0.90, 1},
+    shadow = {0, 0, 0, 0.22},
+    text = {0.85, 0.88, 0.92, 1},
+    text_highlight = {0.97, 0.98, 1, 1},
+    button = {0.13, 0.15, 0.18, 1},
+    button_hover = {0.18, 0.21, 0.25, 1},
+    button_active = {0.16, 0.24, 0.32, 1},
+    popup = {0.105, 0.12, 0.145, 1},
+    disabled = {0.48, 0.53, 0.60, 1},
+    enabled = {0.35, 0.65, 0.90, 1},
+    accent = {0.35, 0.65, 0.90, 1},
+    selected = {0.20, 0.40, 0.60, 0.25},
+    selected_strong = {0.20, 0.40, 0.60, 0.40},
+    rowOdd = {0.11, 0.125, 0.15, 0.45},
+    rowEven = {0.11, 0.125, 0.15, 0.45},
 }
 
 GUI.Fonts = {
@@ -273,7 +273,7 @@ function GUI:RegisterStyledControl(frame, refresh)
     TrackStyledControl(frame, refresh)
 end
 
--- 中文注释：统一刷新暖金主题，所有设置控件不再读取角色职业色。
+-- 中文注释：统一刷新扁平主题，导航与控件共用强调色。
 function GUI:RefreshTheme()
 
     for key, value in pairs(GUI.Colors) do
@@ -394,11 +394,11 @@ function GUI:CreateText(parent, text, fontSize, justifyH)
         -- 中文注释：设置标题取消粗描边，以清晰字形和轻阴影区分层级。
         fs:SetFont(GUI.Fonts.header, size)
         fs:SetShadowColor(0, 0, 0, 1)
-        fs:SetShadowOffset(1, -1)
+        fs:SetShadowOffset(0, 0)
     else
         fs:SetFont(GUI.Fonts.normal, size)
         fs:SetShadowColor(0, 0, 0, 1)
-        fs:SetShadowOffset(1, -1)
+        fs:SetShadowOffset(0, 0)
     end
     if justifyH then fs:SetJustifyH(justifyH) end
     if text then fs:SetText(text) end
@@ -560,32 +560,11 @@ end
 -- Backdrop / Border / Shadow
 -------------------------------------------------------------------------------
 
--- 中文注释：统一组件材质为黑铁底、古铜边与上下倒角，供按钮、输入框和选择列表复用。
+-- 中文注释：按钮、输入框及菜单共用纯色背景与一像素边框，不叠加材质和倒角。
 function GUI:StyleControl(frame, background)
     frame:SetBackdrop(CONTROL_BACKDROP)
     frame:SetBackdropColor(unpack(background or GUI.Colors.button))
     frame:SetBackdropBorderColor(unpack(GUI.Colors.border))
-    -- 中文注释：材质只创建一次；悬停、聚焦和禁用时复用原有状态刷新，不累积纹理。
-    if not frame.hbMaterial then
-        local material = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
-        material:SetTexture("Interface\\FrameGeneral\\UI-Background-Rock")
-        material:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, -2)
-        material:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -2, 2)
-        material:SetVertexColor(0.65, 0.55, 0.38, 0.12)
-        frame.hbMaterial = material
-        local bevel = frame:CreateTexture(nil, "BORDER")
-        bevel:SetTexture(WHITE_TEXTURE)
-        bevel:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, -2)
-        bevel:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -2, -2)
-        bevel:SetHeight(1)
-        bevel:SetVertexColor(0.94, 0.79, 0.53, 0.20)
-        local inset = frame:CreateTexture(nil, "BORDER")
-        inset:SetTexture(WHITE_TEXTURE)
-        inset:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 2, 2)
-        inset:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -2, 2)
-        inset:SetHeight(1)
-        inset:SetVertexColor(0, 0, 0, 0.65)
-    end
 end
 
 -- 为设置面板的分区表面创建可统一换色的纯色底纹。
@@ -1338,7 +1317,7 @@ function GUI:CreateSwitch(parent, item)
     local container = CreateFrame("Frame", nil, parent)
     container:SetHeight(32)
 
-    -- 中文注释：开关使用金属底座和左右滑块，位置与颜色共同区分开关状态。
+    -- 中文注释：开关复用扁平主题，蓝色轨道与滑块位置共同区分开启和关闭。
     local cb = CreateFrame("CheckButton", nil, container, "BackdropTemplate")
     cb:SetSize(40, 22)
     GUI:StyleControl(cb)
@@ -1383,21 +1362,16 @@ function GUI:CreateSwitch(parent, item)
     cb:SetChecked(initial == onValue)
 
     local function refresh()
-        local checked = cb:GetChecked()
-        if checked then
-            track:SetColorTexture(GUI.Colors.accent[1], GUI.Colors.accent[2], GUI.Colors.accent[3], 0.72)
-            thumb:ClearAllPoints()
-            thumb:SetPoint("RIGHT", track, "RIGHT", -2, 0)
-        else
-            track:SetColorTexture(0.16, 0.15, 0.13, 1)
-            thumb:ClearAllPoints()
-            thumb:SetPoint("LEFT", track, "LEFT", 2, 0)
-        end
-        -- 中文注释：开启为暖金滑块，关闭为暗银滑块，不使用职业色。
-        if checked then
-            thumb:SetVertexColor(1, 0.85, 0.52, 1)
-        else
-            thumb:SetVertexColor(0.52, 0.51, 0.46, 1)
+        local checked, enabled = cb:GetChecked(), cb:IsEnabled()
+        -- 中文注释：所有状态只读取主题色，避免旧金色滑块与蓝色轨道混用。
+        GUI:StyleControl(cb, GUI.Colors.button)
+        cb:SetBackdropBorderColor(unpack(enabled and cb.isHovered and GUI.Colors.border_highlight or GUI.Colors.border))
+        track:SetColorTexture(unpack(not enabled and GUI.Colors.bg or checked and GUI.Colors.accent or GUI.Colors.border))
+        thumb:SetVertexColor(unpack(not enabled and GUI.Colors.disabled or checked and GUI.Colors.text_highlight or GUI.Colors.text))
+        thumb:ClearAllPoints()
+        thumb:SetPoint(checked and "RIGHT" or "LEFT", track, checked and "RIGHT" or "LEFT", checked and -2 or 2, 0)
+        if container.label then
+            container.label:SetTextColor(unpack(not enabled and GUI.Colors.disabled or cb.isHovered and GUI.Colors.text_highlight or GUI.Colors.text))
         end
     end
     TrackStyledControl(cb, refresh)
@@ -1430,16 +1404,11 @@ function GUI:CreateSwitch(parent, item)
         if item.onChange then item.onChange(self, nv) end
     end)
 
-    cb:HookScript("OnEnter", function()
-        if container.label then
-            container.label:SetTextColor(unpack(GUI.Colors.text_highlight))
-        end
-    end)
-    cb:HookScript("OnLeave", function()
-        if container.label then
-            container.label:SetTextColor(unpack(GUI.Colors.text))
-        end
-    end)
+    -- 中文注释：鼠标与启用状态变化都走统一刷新，保证重绘和主题刷新结果一致。
+    cb:HookScript("OnEnter", function() cb.isHovered = true; refresh() end)
+    cb:HookScript("OnLeave", function() cb.isHovered = false; refresh() end)
+    cb:HookScript("OnEnable", refresh)
+    cb:HookScript("OnDisable", function() cb.isHovered = false; refresh() end)
 
     container.switch = cb
     container.SetValue = function(_, v)

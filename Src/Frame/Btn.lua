@@ -781,6 +781,8 @@ function Btn:SetIcon()
         self:CreateIcon()
     end
     self.Icon:SetTexture(r.icon or (r.item and r.item.icon) or 134400)
+    -- 中文注释：任务角标独立于图标与品质边框，结果切换时同步显示或清除。
+    addon:GetModule("Item"):UpdateQuestOverlay(self.Button, r.item)
     local isDesaturated = false
     if r.effects then
         for _, effect in ipairs(r.effects) do

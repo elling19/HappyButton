@@ -19,6 +19,35 @@ local Item = addon:GetModule("Item")
 ---@class Trigger: AceModule
 local Trigger = addon:GetModule("Trigger")
 
+-- 中文注释：物品和技能始终按内容ID查询本地名称，其他元素允许自定义标题。
+function E:GetDisplayName(config)
+    local L = LibStub("AceLocale-3.0"):GetLocale(addonName)
+    -- 中文注释：旧配置的物品标题也不参与显示，防止改换物品后仍显示旧名称。
+    if config.type ~= const.ELEMENT_TYPE.ITEM and config.title and config.title ~= "" then return config.title end
+    local attr = config.extraAttr or {}
+    if attr.builtinId then
+        local keys = {foodDrink="Food and Drink", bandage="Bandages", scroll="Scrolls", potion="Potions", healingPotion="Healing Potions", manaPotion="Mana Potions", flask="Flasks"}
+        return keys[attr.builtinId] and L[keys[attr.builtinId]] or tostring(attr.builtinId)
+    end
+    if config.type == const.ELEMENT_TYPE.ITEM and attr.id then
+        local name
+        if attr.type == const.ITEM_TYPE.SPELL then
+            name = C_Spell.GetSpellName(attr.id)
+        elseif attr.type == const.ITEM_TYPE.MOUNT then
+            name = C_MountJournal.GetMountInfoByID(attr.id)
+        elseif attr.type == const.ITEM_TYPE.PET then
+            name = C_PetJournal.GetPetInfoBySpeciesID(attr.id)
+        else
+            name = C_Item.GetItemNameByID(attr.id)
+            if not name then C_Item.RequestLoadItemDataByID(attr.id) end
+        end
+        return name or tostring(attr.id)
+    end
+    local keys = {[const.ELEMENT_TYPE.BAR]="Button Bar", [const.ELEMENT_TYPE.ITEM]="Item",
+        [const.ELEMENT_TYPE.SCRIPT]="Script", [const.ELEMENT_TYPE.MACRO]="Macro", [const.ELEMENT_TYPE.ITEM_GROUP]="Item Group"}
+    return L[keys[config.type] or "Item"]
+end
+
 ---@return ElementConfig
 ---@param title string
 ---@param type ElementType
@@ -27,7 +56,8 @@ function E:New(title, type)
     local config = {
         id = U.String.GenerateID(),
         isDisplayMouseEnter = false,
-        title = title,
+        -- 中文注释：物品元素（含技能）不保存标题，名称由自身ID决定。
+        title = type ~= const.ELEMENT_TYPE.ITEM and title or nil,
         type = type,
         icon = 134400,
         elements = {},
@@ -129,7 +159,7 @@ end
 function E:GetTitleWithIcon(config)
     local icon = config.icon or 134400
     local iconPath = "|T" .. icon .. ":16|t"
-    return iconPath .. config.title
+    return iconPath .. self:GetDisplayName(config)
 end
 
 --- 获取ItemAttr的Event列表

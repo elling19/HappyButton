@@ -509,6 +509,8 @@ end
 ---@param eleList ElementConfig[]
 ---@return boolean
 function Config.IsTitleDuplicated(title, eleList)
+    -- 中文注释：自动名称不写入title，空标题无需参与重名检测。
+    if not title or title == "" then return false end
     -- 判断标题是否重复
     for _, ele in pairs(eleList) do
         if ele.title == title then return true end

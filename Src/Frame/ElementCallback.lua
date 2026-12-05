@@ -301,6 +301,9 @@ function ECB.CallbackOfScriptMode(element, lastCbResults)
             bandage = Enum.ItemConsumableSubclass.Bandage,
             scroll = Enum.ItemConsumableSubclass.Scroll,
             potion = Enum.ItemConsumableSubclass.Potion,
+            healingPotion = Enum.ItemConsumableSubclass.Potion,
+            manaPotion = Enum.ItemConsumableSubclass.Potion,
+            flask = Enum.ItemConsumableSubclass.Flask,
         }
         local results, seen = {}, {}
         local subclass = subclasses[builtinId]
@@ -310,7 +313,10 @@ function ECB.CallbackOfScriptMode(element, lastCbResults)
                 local id = C_Container.GetContainerItemID(bag, slot)
                 if id and not seen[id] then
                     local name, _, _, _, _, _, _, _, _, icon, _, classID, subclassID = C_Item.GetItemInfo(id)
-                    if classID == Enum.ItemClass.Consumable and subclassID == subclass then
+                    -- 中文注释：按固定物品ID集合区分回血和回蓝，不依赖客户端语言或法术名称。
+                    local potionIds = const.BuiltinPotionItemIds[builtinId]
+                    local matches = not potionIds or potionIds[id] == true
+                    if classID == Enum.ItemClass.Consumable and subclassID == subclass and matches then
                         seen[id] = true
                         results[#results + 1] = {icon = icon, text = name,
                             item = {id = id, type = const.ITEM_TYPE.ITEM, name = name, icon = icon}}
@@ -359,7 +365,8 @@ function ECB:CallbackByItemConfig(element)
     ---@type CbResult
     local cbResult = {
         icon = item.extraAttr.icon,
-        text = item.extraAttr.name or item.title,
+        -- 中文注释：运行时名称按当前客户端语言解析，不依赖配置中的名称缓存。
+        text = addon:GetModule("Element"):GetDisplayName(item),
         item = item.extraAttr,
         displayRule = item.displayRule,
     }
