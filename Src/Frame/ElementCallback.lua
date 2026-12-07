@@ -45,6 +45,7 @@ local ECB = addon:NewModule("ElementCallback")
 ---@field effects EffectConfig[] | nil
 ---@field displayRule DisplayRuleConfig | nil 当前命中物品的展示规则（用于覆盖父级规则）
 ---@field isHideBtn boolean | nil  是否隐藏按钮
+---@field isBuiltinPlaceholder boolean | nil 内置列表无匹配内容时的占位结果
 ---@field leftClickCallback function | nil
 local CbResult = {}
 
@@ -288,37 +289,40 @@ function ECB.CallbackOfSingleMode(element, lastCbResults)
     return lastCbResults
 end
 
--- 脚本模式
----@param element ScriptConfig
+-- 内置列表模式
+---@param element BuiltinConfig
 ---@param lastCbResults CbResult[]
 ---@return CbResult[]
-function ECB.CallbackOfScriptMode(element, lastCbResults)
-    -- 中文注释：内置列表直接按物品分类扫描背包，不编译或执行用户脚本。
+function ECB.CallbackOfBuiltinMode(element, lastCbResults)
+    -- 内置列表直接按物品分类扫描背包，不编译或执行用户脚本。
     local builtinId = element.extraAttr and element.extraAttr.builtinId
-    if builtinId then
-        local subclasses = {
-            foodDrink = Enum.ItemConsumableSubclass.Fooddrink,
-            bandage = Enum.ItemConsumableSubclass.Bandage,
-            scroll = Enum.ItemConsumableSubclass.Scroll,
-            potion = Enum.ItemConsumableSubclass.Potion,
-            healingPotion = Enum.ItemConsumableSubclass.Potion,
-            manaPotion = Enum.ItemConsumableSubclass.Potion,
-            flask = Enum.ItemConsumableSubclass.Flask,
-        }
+    if const:IsBuiltinSupported(builtinId) then
         local results, seen = {}, {}
-        local subclass = subclasses[builtinId]
-        if not subclass then return results end
+        local definition = const.BuiltinDefinitionsById[builtinId]
+        local subclass = definition.subclassId
+            or (definition.subclassKey and Enum.ItemConsumableSubclass[definition.subclassKey])
+        local itemRanks = const:GetBuiltinItemRanks(definition)
+        if (definition.subclassId or definition.subclassKey) and subclass == nil then return results end
         for bag = 0, NUM_BAG_SLOTS do
             for slot = 1, C_Container.GetContainerNumSlots(bag) do
                 local id = C_Container.GetContainerItemID(bag, slot)
                 if id and not seen[id] then
                     local name, _, _, _, _, _, _, _, _, icon, _, classID, subclassID = C_Item.GetItemInfo(id)
-                    -- 中文注释：按固定物品ID集合区分回血和回蓝，不依赖客户端语言或法术名称。
-                    local potionIds = const.BuiltinPotionItemIds[builtinId]
-                    local matches = not potionIds or potionIds[id] == true
-                    if classID == Enum.ItemClass.Consumable and subclassID == subclass and matches then
+                    -- 中文注释：细分类按维护表识别，宽泛分类可用官方物品子分类兜底。
+                    local sortId = itemRanks[id]
+                    local inMaintainedList = sortId ~= nil
+                    local matchesSubclass = classID == Enum.ItemClass.Consumable and subclassID == subclass
+                    local matches = inMaintainedList or (definition.includeUnknown == true and matchesSubclass)
+                    if matches and name then
                         seen[id] = true
-                        results[#results + 1] = {icon = icon, text = name,
+                        local isUsable = true
+                        if C_Item and C_Item.IsUsableItem then
+                            isUsable = C_Item.IsUsableItem(id) == true
+                        elseif IsUsableItem then
+                            isUsable = IsUsableItem(id) == true
+                        end
+                        results[#results + 1] = {icon = icon, text = name, sortId = sortId,
+                            isUsable = isUsable,
                             item = {id = id, type = const.ITEM_TYPE.ITEM, name = name, icon = icon}}
                     elseif not name then
                         -- 中文注释：请求未缓存信息，收到物品信息事件后重新生成列表。
@@ -327,35 +331,22 @@ function ECB.CallbackOfScriptMode(element, lastCbResults)
                 end
             end
         end
-        -- 中文注释：按物品编号稳定排序，避免背包整理改变按钮顺序。
-        table.sort(results, function(a, b) return a.item.id < b.item.id end)
+        -- 中文注释：所有内置类型共用统一排序，优先展示当前角色可用的最高档物品。
+        table.sort(results, function(a, b) return const:CompareBuiltinResults(a, b) end)
+        if #results == 0 then
+            -- 中文注释：内置列表无匹配物品时保留问号占位，并交由现有展示规则决定隐藏或灰化。
+            results[1] = {
+                icon = 134400,
+                text = definition.label,
+                isLearned = false,
+                isUsable = false,
+                isBuiltinPlaceholder = true,
+            }
+        end
         return results
     end
-    local script = E:ToScript(element)
-    local cbResults = {} ---@type CbResult[]
-    local func, loadstringErr = loadstring(script.extraAttr.script)
-    if not func then
-        local errMsg = L["Illegal script."] .. " " .. loadstringErr
-        U.Print.PrintErrorText(errMsg)
-        return cbResults
-    end
-    local cbStatus, cbResult = pcall(func())
-    if not cbStatus then
-        local errMsg = L["Illegal script."] .. " " .. tostring(cbResult)
-        U.Print.PrintErrorText(errMsg)
-        return cbResults
-    end
-    -- 兼容返回列表和单个cbResult
-    if not U.Table.IsArray(cbResult) then
-        table.insert(cbResults, cbResult)
-        return cbResults
-    end
-    for _, cb in ipairs(cbResult) do
-        if cb then
-            table.insert(cbResults, cb)
-        end
-    end
-    return cbResults
+    -- 中文注释：未知内置标识不生成按钮，避免错误配置落入任意执行路径。
+    return {}
 end
 
 ---@param element ItemConfig

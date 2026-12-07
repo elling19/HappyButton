@@ -1,0 +1,68 @@
+## Interface: 50504
+## AllowLoadGameType: mists
+## X-HappyButton-Flavor: mop-classic
+## Title: HappyButton
+## Notes: Manage items, equip items, skills, mounts, toys.
+## Author: CN Cryy
+## Version: Beta-0.2.17
+## IconTexture: 1418621
+## IconTexture: Interface\AddOns\HappyButton\Media\Logo64.blp
+## SavedVariables: HappyButtonDB
+## OptionalDeps: ElvUI, NDui, Masque
+
+# 引入Libs中的模块
+Libs\embeds.xml
+
+# Locale files
+Locales\Locale-enUS.lua
+Locales\Locale-zhCN.lua
+
+Main.lua
+Src\Client.lua
+Src\Const.lua
+Src\Builtin\Builtin.lua
+Src\Builtin\BuffFood.lua
+Src\Builtin\ExperienceFood.lua
+Src\Builtin\Food.lua
+Src\Builtin\Drink.lua
+Src\Builtin\FoodAndDrink.lua
+Src\Builtin\Healthstone.lua
+Src\Builtin\Bandage.lua
+Src\Builtin\Scroll.lua
+Src\Builtin\Potion.lua
+Src\Builtin\HealingPotion.lua
+Src\Builtin\ManaPotion.lua
+Src\Builtin\Flask.lua
+Src\Result.lua
+Src\Utils.lua
+Src\Api.lua
+Src\Item.lua
+Src\Cache\PlayerCache.lua
+Src\Cache\AttachFrameCache.lua
+Src\Cache\ItemCache.lua
+Src\Trigger\TriggerConfig.lua
+Src\Trigger\Trigger.lua
+Src\Trigger\EffectConfig.lua
+Src\Trigger\Effect.lua
+Src\Trigger\ConditionConfig.lua
+Src\Trigger\Condition.lua
+Src\Element\ListenEvent.lua
+Src\Element\LoadCondition.lua
+Src\Element\TextConfig.lua
+Src\Element\Text.lua
+Src\Element\Element.lua
+Src\Element\ItemGroup.lua
+Src\Element\Macro.lua
+Src\Frame\ElementCallback.lua
+Src\Frame\Skin.lua
+Src\Frame\Btn.lua
+Src\Frame\ElementFrame.lua
+Src\Frame\HbFrame.lua
+Src\Core.lua
+Src\Command.lua
+Src\UI\GUI.lua
+Src\UI\ConfigFrame.lua
+HappyButton.lua
+Src\Config.lua
+Src\Event.lua
+

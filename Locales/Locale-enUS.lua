@@ -4,7 +4,6 @@ L["Version"] = true
 L["Welcome to use HappyButton."] = true
 L["Can not register Bar: must be a callback function."] = true
 L["You cannot use this in combat."] = true
-L["If you prefer the old editing window, use /hbo to open it."] = true
 L["Settings"] = true
 L["Teleport"] = true
 L["Class"] = true
@@ -38,7 +37,6 @@ L["Import failed: Invalid configuration string."] = true
 L["Import successful."] = true
 L["Detected existing configuration, overwrite it?"] = true
 L["Import"] = true
-L["Wheter to use element title to replace item name."] = true
 L["Add Item"] = true
 L["Item Type"] = true
 L["Alias"] = true
@@ -71,9 +69,7 @@ L["Display"] = true
 L["ITEM_GROUP"] = "ItemsGroup"
 L["Whether to display text."] = true
 L["Illegal value."] = true
-L["Whether to display item name."] = true
 L["Whether to show the bar menu when the mouse enter."] = true
-L["Illegal script."] = true
 L["Hidden"] = true
 L["Display as alone items bar"] = true
 L["Append to the main frame"] = true
@@ -85,11 +81,9 @@ L["Bar Elements"] = true
 L["Configuration List"] = true
 L["Bar"] = true
 L["ItemGroup"] = true
-L["Script"] = true
 L["New Bar"] = "New Button Bar"
 L["New ItemGroup"] = true
 L["New Item"] = true
-L["New Script"] = true
 L["New Macro"] = true
 L["Select type"] = true
 L["Element Title"] = true
@@ -185,11 +179,9 @@ L["Not working when in combat"] = true
 
 L["Text Settings"] = true
 L["Use root element settings"] = true
-L["Item Name"] = true
 L["Item Count"] = true
 L["Add Text"] = true
 L["Select Text"] = true
-L["Text Growth"] = true
 
 L["Trigger"] = true
 L["Trigger Settings"] = true
@@ -318,7 +310,6 @@ L["Button Bar"] = "Button Bar"
 L["Button Content"] = "Content"
 L["Appearance and Rules"] = "Appearance and Rules"
 L["Advanced Events"] = "Advanced Events"
-L["Advanced Position Settings"] = "Advanced Position Settings"
 
 -- 展示规则问号提示
 L["Not Owned Rule Help"] = "Applies to the spell or item shown: an unlearned spell, an item absent from bags (equipment also checks equipped items), or an uncollected toy or mount. Takes priority over not usable. Hides the button by default when enabled."
@@ -332,12 +323,26 @@ L["Preview Navigation Help"] = "Click to edit, drag to reorder, or drop onto ano
 L["Select a preview group or button to edit its settings."] = true
 
 L["Button Bar List"] = true
+L["Button Bar Icon Help"] = "Click to select; double-click to choose the icon. Drag to reorder, or right-click to manage the button bar."
+L["Button Bar Title Help"] = "Click to select; double-click to edit the title. Drag to reorder, or right-click to manage the button bar."
+L["Button Bar Load Help"] = "Click to enable or disable this button bar."
 
 L["Preview Interaction Help"] = "Click an icon to edit, hover for its name, and drag to reorder or move to another bar in the left list. Right-click to manage or delete, use the final plus to add, and scroll to view more entries. Preview does not execute actions; dynamic values are examples."
 
 -- 内置物品列表分类。
 L["Built-in"] = "Built-in"
-L["Food and Drink"] = "Food and Drink"
+L["Buff Foods"] = "Buff Foods"
+L["Experience Foods"] = "Experience Foods"
+L["Foods"] = "Foods"
+L["Drinks"] = "Drinks"
+L["Food & Drink"] = "Food & Drink"
+L["Flyout Direction"] = "Flyout Direction"
+L["Automatic"] = "Automatic"
+L["Up"] = "Up"
+L["Down"] = "Down"
+L["Left"] = "Left"
+L["Right"] = "Right"
+L["Healthstones"] = "Healthstones"
 L["Bandages"] = "Bandages"
 L["Scrolls"] = "Scrolls"
 L["Potions"] = "Potions"
@@ -352,10 +357,6 @@ L["Vertical Offset"] = "Vertical Offset"
 L["Appearance"] = "Appearance"
 L["Display Rules"] = "Display Rules"
 
--- 中文注释：配置预览中的脚本来源与结果说明。
-L["Preview Script Result Count"] = "Returns %d icons. All results are displayed in the preview."
-L["Preview Script No Results"] = "No cached results; this slot represents the script."
-
 -- 中文注释：来源分组换行后的续接标记。
 L["Preview Continued"] = " (continued)"
 
@@ -363,3 +364,12 @@ L["Preview Continued"] = " (continued)"
 L["Healing Potions"] = "Healing Potions"
 L["Mana Potions"] = "Mana Potions"
 L["Flasks"] = "Flasks"
+
+-- Runtime tooltip for built-in buttons.
+L["HappyButton Tooltip Attribution"] = "Additional notes from the HappyButton plugin:"
+L["Built-in Tooltip Title"] = "Built-in: %s"
+L["Built-in Tooltip Use Primary"] = "Left-click: Use the current item"
+L["Built-in Tooltip Open Flyout"] = "Hover: Show other matching items"
+L["Built-in Tooltip Use Extra"] = "Left-click: Use this item and close the list"
+L["Drinking"] = "Drinking"
+L["Drink Mana Regen Tooltip"] = "Shows mana percentage, drinking status, and five-second-rule regeneration."

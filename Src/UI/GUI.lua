@@ -188,6 +188,7 @@ end
 -- Pixel Scaling
 -------------------------------------------------------------------------------
 GUI.PixelObjects = {}
+GUI.ControlBorders = setmetatable({}, { __mode = "k" })
 
 function GUI:UpdatePixelScale()
     local _, height = GetPhysicalScreenSize()
@@ -201,6 +202,9 @@ function GUI:UpdatePixelScale()
         if obj.UpdatePixelScale then
             obj:UpdatePixelScale()
         end
+    end
+    for frame in pairs(GUI.ControlBorders) do
+        if frame.UpdateHappyButtonBorderScale then frame:UpdateHappyButtonBorderScale() end
     end
 end
 
@@ -217,7 +221,7 @@ end)
 -------------------------------------------------------------------------------
 -- Colors & Fonts
 -------------------------------------------------------------------------------
--- 中文注释：统一扁平主题，纯色深灰表面配合低对比边框，仅交互状态使用蓝色强调。
+-- 统一扁平主题，纯色深灰表面配合低对比边框，仅交互状态使用蓝色强调。
 GUI.Colors = {
     bg = {0.085, 0.095, 0.11, 1},
     nav = {0.07, 0.08, 0.095, 1},
@@ -257,9 +261,6 @@ GUI.StyledControls = setmetatable({}, { __mode = "k" })
 local WHITE_TEXTURE = "Interface\\Buttons\\WHITE8x8"
 local CONTROL_BACKDROP = {
     bgFile = WHITE_TEXTURE,
-    edgeFile = WHITE_TEXTURE,
-    edgeSize = 1,
-    insets = { left = 1, right = 1, top = 1, bottom = 1 },
 }
 
 -- 注册控件的强调色刷新回调，使主题刷新能同步更新已创建控件。
@@ -273,7 +274,7 @@ function GUI:RegisterStyledControl(frame, refresh)
     TrackStyledControl(frame, refresh)
 end
 
--- 中文注释：统一刷新扁平主题，导航与控件共用强调色。
+-- 统一刷新扁平主题，导航与控件共用强调色。
 function GUI:RefreshTheme()
 
     for key, value in pairs(GUI.Colors) do
@@ -297,10 +298,10 @@ end
 -- Basic Creators
 -------------------------------------------------------------------------------
 
--- 中文注释：复用客户端细石纹营造材质感，以小尺寸平铺替代大幅风景，避免背景细节穿过设置项。
+-- 复用客户端细石纹营造材质感，以小尺寸平铺替代大幅风景，避免背景细节穿过设置项。
 function GUI:CreateSettingsIllustration(parent, options)
     options = options or {}
-    -- 中文注释：材质位于窗口底纹上方、所有设置子框体下方，不接收鼠标也不增加刷新事件。
+    -- 材质位于窗口底纹上方、所有设置子框体下方，不接收鼠标也不增加刷新事件。
     local art = parent:CreateTexture(nil, "ARTWORK", nil, -7)
     art:SetTexture("Interface\\FrameGeneral\\UI-Background-Rock", "REPEAT", "REPEAT")
     art:SetPoint("TOPLEFT", parent, "TOPLEFT", 1, -1)
@@ -310,7 +311,7 @@ function GUI:CreateSettingsIllustration(parent, options)
     art:SetVertexColor(0.70, 0.66, 0.57)
     art:SetAlpha(options.alpha or 0.30)
 
-    -- 中文注释：用固定像素密度平铺，窗口放大只增加纹理数量，不放大石纹颗粒。
+    -- 用固定像素密度平铺，窗口放大只增加纹理数量，不放大石纹颗粒。
     local function UpdateTiling()
         local width, height = parent:GetWidth(), parent:GetHeight()
         if width <= 0 or height <= 0 then return end
@@ -319,7 +320,7 @@ function GUI:CreateSettingsIllustration(parent, options)
     parent:HookScript("OnSizeChanged", UpdateTiling)
     UpdateTiling()
 
-    -- 中文注释：轻微的上下明暗变化提供表面层次，保持正文区底色均匀稳定。
+    -- 轻微的上下明暗变化提供表面层次，保持正文区底色均匀稳定。
     local shade = parent:CreateTexture(nil, "ARTWORK", nil, -6)
     shade:SetAllPoints(art)
     shade:SetTexture(WHITE_TEXTURE)
@@ -327,37 +328,37 @@ function GUI:CreateSettingsIllustration(parent, options)
     return art
 end
 
--- 中文注释：史诗外壳使用独立装饰色，不改变按钮、输入框等交互控件的现有样式。
+-- 史诗外壳使用独立装饰色，不改变按钮、输入框等交互控件的现有样式。
 local EPIC_METAL = {0.66, 0.49, 0.27}
 local EPIC_LIGHT = {0.92, 0.75, 0.43}
 local EPIC_RUNE = {0.24, 0.60, 0.70}
 
--- 中文注释：创建古铜书角与双层包边；装饰框体不接收鼠标，边缘留空以避开操作区域。
+-- 创建古铜书角与双层包边；装饰框体不接收鼠标，边缘留空以避开操作区域。
 function GUI:CreateEpicFrameTrim(parent)
     local trim = CreateFrame("Frame", nil, parent, "BackdropTemplate")
     trim:SetPoint("TOPLEFT", parent, "TOPLEFT", -5, 5)
     trim:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 5, -5)
     trim:SetFrameLevel(parent:GetFrameLevel() + 40)
     trim:EnableMouse(false)
-    -- 中文注释：魔兽原生雕饰金边只用于窗口外壳，不替换设置控件或遮盖正文。
+    -- 魔兽原生雕饰金边只用于窗口外壳，不替换设置控件或遮盖正文。
     trim:SetBackdrop({
         edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Gold-Border",
         edgeSize = 24,
     })
     trim:SetBackdropBorderColor(0.78, 0.67, 0.47, 1)
 
-    -- 中文注释：外壳只保留一层原生金属边，不重复叠加书角、铆钉和直线。
+    -- 外壳只保留一层原生金属边，不重复叠加书角、铆钉和直线。
     return trim
 end
 
--- 中文注释：标题使用局部暴风城横幅，让魔兽主题集中在标题区，设置正文不铺风景。
+-- 标题使用局部暴风城横幅，让魔兽主题集中在标题区，设置正文不铺风景。
 function GUI:CreateEpicHeaderArt(parent)
     local art = parent:CreateTexture(nil, "BACKGROUND", nil, -1)
     art:SetTexture("Interface\\AddOns\\HappyButton\\Media\\SettingsStormwind.tga")
     art:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -2, -2)
     art:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -2, 2)
     art:SetWidth(380)
-    -- 中文注释：裁取暴风城蓝顶城门，保留可辨识的蓝金色，避免整幅风景穿过表单。
+    -- 裁取暴风城蓝顶城门，保留可辨识的蓝金色，避免整幅风景穿过表单。
     art:SetTexCoord(0.32, 1, 0.08, 0.40)
     art:SetVertexColor(0.85, 0.78, 0.66, 0.48)
     local veil = parent:CreateTexture(nil, "BACKGROUND", nil, 0)
@@ -368,7 +369,7 @@ function GUI:CreateEpicHeaderArt(parent)
     return art
 end
 
--- 中文注释：导航右侧绘制卷册书脊，装饰局限在分栏边缘，保证树节点区域清楚可读。
+-- 导航右侧绘制卷册书脊，装饰局限在分栏边缘，保证树节点区域清楚可读。
 function GUI:CreateEpicSpine(parent)
     local spine = parent:CreateTexture(nil, "OVERLAY")
     spine:SetTexture(WHITE_TEXTURE)
@@ -391,7 +392,7 @@ function GUI:CreateText(parent, text, fontSize, justifyH)
     local fs = parent:CreateFontString(nil, "OVERLAY")
     local size = fontSize or GUI.Fonts.size_normal
     if size >= GUI.Fonts.size_header then
-        -- 中文注释：设置标题取消粗描边，以清晰字形和轻阴影区分层级。
+        -- 设置标题取消粗描边，以清晰字形和轻阴影区分层级。
         fs:SetFont(GUI.Fonts.header, size)
         fs:SetShadowColor(0, 0, 0, 1)
         fs:SetShadowOffset(0, 0)
@@ -406,7 +407,7 @@ function GUI:CreateText(parent, text, fontSize, justifyH)
     return fs
 end
 
--- 中文注释：统一创建问号悬浮说明，供设置行与开关复用；隐藏控件时同步关闭提示。
+-- 统一创建问号悬浮说明，供设置行与开关复用；隐藏控件时同步关闭提示。
 function GUI:CreateHelpButton(parent, label, help, options)
         local helpBtn = CreateFrame("Button", nil, parent, "BackdropTemplate")
         helpBtn:SetSize(16, 16)
@@ -441,7 +442,7 @@ function GUI:CreateHelpButton(parent, label, help, options)
                 GameTooltip:Hide()
             end
         end)
-        -- 中文注释：可选点击模式只在点击问号时显示说明，不改变其他组件的悬浮提示行为。
+        -- 可选点击模式只在点击问号时显示说明，不改变其他组件的悬浮提示行为。
         if options and options.click then
             helpBtn:SetScript("OnClick", function(self)
                 if GameTooltip:IsOwned(self) and GameTooltip:IsShown() then GameTooltip:Hide(); return end
@@ -464,7 +465,8 @@ end
 -- Wraps an existing widget with a label above it.
 -- Returns a container frame with .label, .widget, SetValue, GetValue proxied.
 ---@param help string | nil 可选帮助说明（鼠标悬停问号显示 tooltip）
-function GUI:VGroup(parent, label, widget, help)
+---@param options table | nil 可选布局参数，controlWidth 限制控件宽度，controlAlign 控制左右对齐
+function GUI:VGroup(parent, label, widget, help, options)
     local LABEL_H = 18
     local container = CreateFrame("Frame", nil, parent)
 
@@ -492,10 +494,14 @@ function GUI:VGroup(parent, label, widget, help)
     if widget.editbox then container.editbox = widget.editbox end
     if widget.dropdown then container.dropdown = widget.dropdown end
 
-    -- 中文注释：将标签和控件改为参考界面常用的左右对齐设置行。
+    -- 将标签和控件改为参考界面常用的左右对齐设置行。
     container.LayoutAsRow = function(_, rowWidth)
         local labelWidth = math_min(220, math_max(128, rowWidth * 0.34))
-        local controlWidth = math_max(90, rowWidth - labelWidth - 30)
+        -- 个别短选项使用紧凑宽度，避免下拉框被统一行布局无意义地拉满。
+        local availableControlWidth = math_max(90, rowWidth - labelWidth - 30)
+        local controlWidth = options and options.controlWidth
+            and math_min(availableControlWidth, math_max(90, options.controlWidth))
+            or availableControlWidth
         lbl:ClearAllPoints()
         lbl:SetPoint("LEFT", container, "LEFT", 12, 0)
         lbl:SetWidth(labelWidth - (container.helpBtn and 22 or 12))
@@ -508,7 +514,12 @@ function GUI:VGroup(parent, label, widget, help)
         end
 
         widget:ClearAllPoints()
-        widget:SetPoint("LEFT", container, "LEFT", labelWidth + 18, 0)
+        if options and options.controlAlign == "RIGHT" then
+            -- 紧凑控件可贴齐表单右边界，保持整列视觉对齐。
+            widget:SetPoint("RIGHT", container, "RIGHT", -12, 0)
+        else
+            widget:SetPoint("LEFT", container, "LEFT", labelWidth + 18, 0)
+        end
         widget:SetWidth(controlWidth)
 
         if widget.inputWidget and widget.pickerButton then
@@ -560,8 +571,38 @@ end
 -- Backdrop / Border / Shadow
 -------------------------------------------------------------------------------
 
--- 中文注释：按钮、输入框及菜单共用纯色背景与一像素边框，不叠加材质和倒角。
+-- 按钮、输入框及菜单共用纯色背景与一像素边框，不叠加材质和倒角。
+local function EnsureControlBorder(frame)
+    if frame.HappyButtonBorderLines then return end
+    local lines = {}
+    for index = 1, 4 do
+        lines[index] = frame:CreateTexture(nil, "BORDER", nil, 2)
+        lines[index]:SetTexture(WHITE_TEXTURE)
+    end
+    frame.HappyButtonBorderLines = lines
+
+    function frame:UpdateHappyButtonBorderScale()
+        local pixel = GUI.mult or 1
+        local top, bottom, left, right = unpack(self.HappyButtonBorderLines)
+        top:ClearAllPoints(); top:SetPoint("TOPLEFT"); top:SetPoint("TOPRIGHT"); top:SetHeight(pixel)
+        bottom:ClearAllPoints(); bottom:SetPoint("BOTTOMLEFT"); bottom:SetPoint("BOTTOMRIGHT"); bottom:SetHeight(pixel)
+        left:ClearAllPoints(); left:SetPoint("TOPLEFT", 0, -pixel); left:SetPoint("BOTTOMLEFT", 0, pixel); left:SetWidth(pixel)
+        right:ClearAllPoints(); right:SetPoint("TOPRIGHT", 0, -pixel); right:SetPoint("BOTTOMRIGHT", 0, pixel); right:SetWidth(pixel)
+    end
+
+    local setBackdropBorderColor = frame.SetBackdropBorderColor
+    frame.SetBackdropBorderColor = function(self, red, green, blue, alpha)
+        setBackdropBorderColor(self, red, green, blue, alpha)
+        for _, line in ipairs(self.HappyButtonBorderLines) do
+            line:SetVertexColor(red, green, blue, alpha or 1)
+        end
+    end
+    GUI.ControlBorders[frame] = true
+    frame:UpdateHappyButtonBorderScale()
+end
+
 function GUI:StyleControl(frame, background)
+    EnsureControlBorder(frame)
     frame:SetBackdrop(CONTROL_BACKDROP)
     frame:SetBackdropColor(unpack(background or GUI.Colors.button))
     frame:SetBackdropBorderColor(unpack(GUI.Colors.border))
@@ -691,8 +732,8 @@ end
 -- Button
 -------------------------------------------------------------------------------
 
--- 中文注释：使用自绘按钮表面，避免原生模板九切片覆盖统一主题。
--- 中文注释：树形展开标记复用黑铁古铜组件表面，用暖金加减号表达展开状态，不拦截父节点点击。
+-- 使用自绘按钮表面，避免原生模板九切片覆盖统一主题。
+-- 树形展开标记复用黑铁古铜组件表面，用暖金加减号表达展开状态，不拦截父节点点击。
 function GUI:CreateTreeExpander(parent)
     local marker = CreateFrame("Frame", nil, parent, "BackdropTemplate")
     marker:SetSize(14, 14)
@@ -706,7 +747,7 @@ function GUI:CreateTreeExpander(parent)
     vertical:SetColorTexture(unpack(GUI.Colors.accent))
     vertical:SetSize(1, 7)
     vertical:SetPoint("CENTER")
-    -- 中文注释：节点池复用时显式重置加减号，防止沿用上一节点的展开状态。
+    -- 节点池复用时显式重置加减号，防止沿用上一节点的展开状态。
     function marker:SetExpanded(expanded)
         vertical:SetShown(not expanded)
     end
@@ -781,7 +822,7 @@ end
 -- tabs: array of { key, label }
 -- item: { width, height, selected, onClick(key) }
 -------------------------------------------------------------------------------
--- 中文注释：页签按文字宽度排列，仅用文字和下划线表示选中状态。
+-- 页签按文字宽度排列，仅用文字和下划线表示选中状态。
 function GUI:CreateTabGroup(parent, tabs, item)
     local maxBarW = item and item.width or 400
     local barH = item and item.height or 26
@@ -865,7 +906,7 @@ function GUI:CreateTabGroup(parent, tabs, item)
     return result
 end
 
--- 中文注释：紧凑图标按钮用线条绘制叉号，不依赖字体字形和通用文字按钮的内边距。
+-- 紧凑图标按钮用线条绘制叉号，不依赖字体字形和通用文字按钮的内边距。
 function GUI:CreateRemoveButton(parent, onClick)
     local button = GUI:CreateButton(parent, "", 24, 24)
     for _, direction in ipairs({1,-1}) do
@@ -1062,7 +1103,7 @@ end
 -- Divider
 -------------------------------------------------------------------------------
 
--- 中文注释：创建随宽度换行的配置说明组件，返回文字区域供布局按实际高度排布。
+-- 创建随宽度换行的配置说明组件，返回文字区域供布局按实际高度排布。
 function GUI:CreateDescription(parent, text, width)
     local description = GUI:CreateText(parent, text, GUI.Fonts.size_normal)
     description:SetWidth(width)
@@ -1120,7 +1161,7 @@ function GUI:CreateDivider(parent, width, height, label, alignLeft, options)
         lines[#lines + 1] = rl
     end
 
-    -- 中文注释：配置章节可选古铜菱形纹饰，其他分隔线仍沿用原有控件风格。
+    -- 配置章节可选古铜菱形纹饰，其他分隔线仍沿用原有控件风格。
     if options and options.epic and text and not alignLeft then
         for _, side in ipairs({"LEFT", "RIGHT"}) do
             local gem = container:CreateTexture(nil, "ARTWORK")
@@ -1300,7 +1341,7 @@ end
 -- Switch
 -------------------------------------------------------------------------------
 
--- 中文注释：配置写回后通知独立预览刷新，仅在用户提交设置时运行，不增加轮询。
+-- 配置写回后通知独立预览刷新，仅在用户提交设置时运行，不增加轮询。
 function GUI:TrackPreviewChanges(item)
     if not item or not item.set or item.hbPreviewTracked then return end
     item.hbPreviewTracked = true
@@ -1317,7 +1358,7 @@ function GUI:CreateSwitch(parent, item)
     local container = CreateFrame("Frame", nil, parent)
     container:SetHeight(32)
 
-    -- 中文注释：开关复用扁平主题，蓝色轨道与滑块位置共同区分开启和关闭。
+    -- 开关复用扁平主题，蓝色轨道与滑块位置共同区分开启和关闭。
     local cb = CreateFrame("CheckButton", nil, container, "BackdropTemplate")
     cb:SetSize(40, 22)
     GUI:StyleControl(cb)
@@ -1345,7 +1386,7 @@ function GUI:CreateSwitch(parent, item)
         container:SetWidth(40)
     end
 
-    -- 中文注释：规则帮助作为开关组件参数，避免配置页重复拼装提示控件。
+    -- 规则帮助作为开关组件参数，避免配置页重复拼装提示控件。
     if item.help and container.label then
         container.helpBtn = GUI:CreateHelpButton(container, container.label, item.help)
     end
@@ -1363,7 +1404,7 @@ function GUI:CreateSwitch(parent, item)
 
     local function refresh()
         local checked, enabled = cb:GetChecked(), cb:IsEnabled()
-        -- 中文注释：所有状态只读取主题色，避免旧金色滑块与蓝色轨道混用。
+        -- 所有状态只读取主题色，避免旧金色滑块与蓝色轨道混用。
         GUI:StyleControl(cb, GUI.Colors.button)
         cb:SetBackdropBorderColor(unpack(enabled and cb.isHovered and GUI.Colors.border_highlight or GUI.Colors.border))
         track:SetColorTexture(unpack(not enabled and GUI.Colors.bg or checked and GUI.Colors.accent or GUI.Colors.border))
@@ -1404,7 +1445,7 @@ function GUI:CreateSwitch(parent, item)
         if item.onChange then item.onChange(self, nv) end
     end)
 
-    -- 中文注释：鼠标与启用状态变化都走统一刷新，保证重绘和主题刷新结果一致。
+    -- 鼠标与启用状态变化都走统一刷新，保证重绘和主题刷新结果一致。
     cb:HookScript("OnEnter", function() cb.isHovered = true; refresh() end)
     cb:HookScript("OnLeave", function() cb.isHovered = false; refresh() end)
     cb:HookScript("OnEnable", refresh)
@@ -1596,7 +1637,7 @@ function GUI:CreateIconInput(parent, item)
     local pickerBtn = GUI:CreateButton(container, "...", pickerWidth, item.height or 26)
     pickerBtn:SetPoint("LEFT", widget, "RIGHT", pickerGap, 0)
     pickerBtn:SetScript("OnClick", function()
-        -- 中文注释：使用 HappyButton 自有图标选择器，手动输入仍保留对贴图路径的支持。
+        -- 使用 HappyButton 自有图标选择器，手动输入仍保留对贴图路径的支持。
         local currentValue = item.get and item.get() or nil
 
         GUI:OpenIconPicker(function(sel)
@@ -1863,12 +1904,11 @@ function GUI:CreateSlider(parent, item)
     maxText:SetPoint("RIGHT", slider, "BOTTOMRIGHT", 0, ebCenterY)
     maxText:SetTextColor(unpack(GUI.Colors.disabled))
 
-    -- 中文注释：把滑块重排为参考界面中的标签、轨道和数值输入同一行。
+    -- 把滑块重排为参考界面中的标签、轨道和数值输入同一行。
     container.LayoutAsRow = function(_, rowWidth)
         local labelWidth = lbl and math_min(220, math_max(130, rowWidth * 0.32)) or 0
         local inputWidth = ebW
         local controlGap = lbl and 18 or 0
-        local sliderWidth = math_max(80, rowWidth - labelWidth - inputWidth - controlGap - 14)
         container:SetSize(rowWidth, 42)
 
         if lbl then
@@ -1879,12 +1919,13 @@ function GUI:CreateSlider(parent, item)
             lbl:SetWordWrap(false)
         end
 
-        slider:ClearAllPoints()
-        slider:SetWidth(sliderWidth)
-        slider:SetPoint("LEFT", container, "LEFT", labelWidth + controlGap, 0)
         eb:ClearAllPoints()
         eb:SetWidth(inputWidth)
-        eb:SetPoint("LEFT", slider, "RIGHT", 8, 0)
+        -- 数值框直接贴齐设置行统一的右边距，避免宽度公式导致右侧相差数个像素。
+        eb:SetPoint("RIGHT", container, "RIGHT", -12, 0)
+        slider:ClearAllPoints()
+        slider:SetPoint("LEFT", container, "LEFT", labelWidth + controlGap, 0)
+        slider:SetPoint("RIGHT", eb, "LEFT", -8, 0)
         minText:ClearAllPoints()
         minText:SetPoint("TOPLEFT", slider, "BOTTOMLEFT", 0, -2)
         maxText:ClearAllPoints()
@@ -1922,7 +1963,7 @@ function GUI:OpenDropdown(anchor, options)
             text = opt.text,
             disabled = opt.disabled,
             func = opt.func,
-            -- 中文注释：保留子菜单数据，让普通下拉入口也支持内置分类等多级选项。
+            -- 保留子菜单数据，让普通下拉入口也支持内置分类等多级选项。
             children = opt.children,
         })
     end

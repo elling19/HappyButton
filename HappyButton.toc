@@ -7,6 +7,7 @@
 ## IconTexture: Interface\AddOns\HappyButton\Media\Logo64.blp
 ## SavedVariables: HappyButtonDB
 ## OptionalDeps: ElvUI, NDui, Masque
+## X-HappyButton-Flavor: retail
 
 # 引入Libs中的模块
 Libs\embeds.xml
@@ -18,6 +19,19 @@ Locales\Locale-zhCN.lua
 Main.lua
 Src\Client.lua
 Src\Const.lua
+Src\Builtin\Builtin.lua
+Src\Builtin\BuffFood.lua
+Src\Builtin\ExperienceFood.lua
+Src\Builtin\Food.lua
+Src\Builtin\Drink.lua
+Src\Builtin\FoodAndDrink.lua
+Src\Builtin\Healthstone.lua
+Src\Builtin\Bandage.lua
+Src\Builtin\Scroll.lua
+Src\Builtin\Potion.lua
+Src\Builtin\HealingPotion.lua
+Src\Builtin\ManaPotion.lua
+Src\Builtin\Flask.lua
 Src\Result.lua
 Src\Utils.lua
 Src\Api.lua
@@ -37,7 +51,6 @@ Src\Element\TextConfig.lua
 Src\Element\Text.lua
 Src\Element\Element.lua
 Src\Element\ItemGroup.lua
-Src\Element\Script.lua
 Src\Element\Macro.lua
 Src\Frame\ElementCallback.lua
 Src\Frame\Skin.lua

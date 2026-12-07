@@ -8,9 +8,11 @@
 ---@field mode ItemsGroupMode
 ---@field configSelectedItemIndex number 编辑子元素的时候选中的下标
 
----@class ScriptAttr
+---@class BuiltinAttr
 ---@field builtinId string | nil 内置分类标识；存在时使用插件内置逻辑
----@field script string | nil  -- 原始脚本文件
+
+---@class BuiltinFlyoutConfig
+---@field direction BuiltinFlyoutDirection | nil nil 表示根据按钮所在屏幕半区自动展开
 
 ---@class DisplayRuleConfig
 ---@field unlearned "hide" | "gray" | nil  -- 未拥有时的展示规则
@@ -60,9 +62,10 @@ local ElementConfig = {}
 ---@field extraAttr ItemAttr
 local ItemConfig = {}
 
----@class ScriptConfig: ElementConfig
----@field extraAttr ScriptAttr
-local ScriptConfig = {}
+---@class BuiltinConfig: ElementConfig
+---@field extraAttr BuiltinAttr
+---@field builtinFlyout BuiltinFlyoutConfig | nil
+local BuiltinConfig = {}
 
 ---@class MacroConfig: ElementConfig
 ---@field extraAttr MacroAttr

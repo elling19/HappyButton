@@ -12,9 +12,9 @@ local const = addon:NewModule("CONST")
 const.ELEMENT_TYPE = {
     ITEM = 1,
     ITEM_GROUP = 2,
-    SCRIPT = 3,
     BAR = 4,
     MACRO = 5,
+    BUILTIN = 6,
 }
 
 -- 元素分类选项
@@ -22,8 +22,8 @@ const.ELEMENT_TYPE = {
 ---@type table<number, string>
 const.ElementTypeOptions = {
     [const.ELEMENT_TYPE.ITEM] = L["Item"],
-    [const.ELEMENT_TYPE.ITEM_GROUP] = L["Script"],
-    [const.ELEMENT_TYPE.SCRIPT] = L["ItemGroup"],
+    [const.ELEMENT_TYPE.ITEM_GROUP] = L["ItemGroup"],
+    [const.ELEMENT_TYPE.BUILTIN] = L["Built-in"],
     [const.ELEMENT_TYPE.BAR] = L["Bar"],
 }
 
@@ -164,27 +164,21 @@ const.GrowthOptions = {
     [const.GROWTH.RIGHTBOTTOM] = L["RIGHTBOTTOM"],
 }
 
-
---[[
-文本生长方向
-]]
----@enum TextGrowth
-const.TEXT_GROWTH = {
-    TOP = "TOP",
-    BOTTOM = "BOTTOM",
+-- 内置类型 flyout 固定方向；配置中的 nil 表示根据屏幕位置自动判断。
+---@enum BuiltinFlyoutDirection
+const.BUILTIN_FLYOUT_DIRECTION = {
+    UP = "UP",
+    DOWN = "DOWN",
     LEFT = "LEFT",
     RIGHT = "RIGHT",
 }
 
+
+--[[
+文本生长方向
+]]
+
 -- 生长方向类型选项
----@class ArrangeOptions
----@type table<TextGrowth, string>
-const.TextGrowthOptions = {
-    [const.TEXT_GROWTH.TOP] = L["TOP"],
-    [const.TEXT_GROWTH.BOTTOM] = L["BOTTOM"],
-    [const.TEXT_GROWTH.LEFT] = L["LEFT"],
-    [const.TEXT_GROWTH.RIGHT] = L["RIGHT"],
-}
 
 -- 依附锚点位置
 ---@enum AnchorPos
@@ -254,7 +248,6 @@ const.AttachFrameOptions = {
 ---@class TextOptions
 ---@type table<TextExpr, string>
 const.TextOptions = {
-    ["%n"] = L["Item Name"],
     ["%s"] = L["Item Count"],
 }
 
@@ -416,29 +409,70 @@ const.EVENT = {
     HB_FRAME_CHANGE = "HB_FRAME_CHANGE"  -- 框体改变状态
 }
 
--- 中文注释：内置药水分类使用物品ID集合；新增药水只需在对应集合中补充ID。
--- 中文注释：未收录或效果不明确的药水仅出现在全部药水中，避免按名称误判。
--- Forever 基础及易逝药水ID核对来源：
--- https://github.com/squirtwow/ForeverEnhancedCooldownManager/blob/main/Spells.lua
-const.BuiltinPotionItemIds = {
-    healingPotion = {
-        -- 中文注释：经典旧世各等级、战斗、战场与变色治疗药水。
-        [118]=true, [858]=true, [929]=true, [1710]=true, [3928]=true, [13446]=true,
-        [18839]=true, [17349]=true, [17384]=true, [4596]=true,
-        -- 中文注释：Forever 易逝治疗药水。
-        [268881]=true, [268882]=true, [268883]=true, [223914]=true, [223913]=true,
-        -- 中文注释：外域、诺森德及后续版本的常规治疗药水。
-        [22829]=true, [28100]=true, [32947]=true, [33447]=true, [39671]=true,
-        [43569]=true, [57191]=true, [76097]=true, [109223]=true,
-        [127834]=true, [152494]=true, [169451]=true, [171267]=true,
-    },
-    manaPotion = {
-        -- 中文注释：经典旧世各等级、战斗与战场法力药水。
-        [2455]=true, [3385]=true, [3827]=true, [6149]=true, [13443]=true, [13444]=true,
-        [18841]=true, [17352]=true, [17385]=true,
-        -- 中文注释：外域、诺森德及后续版本的常规法力药水。
-        [22832]=true, [28101]=true, [32948]=true, [33448]=true,
-        [43570]=true, [57192]=true, [76098]=true, [109222]=true,
-        [127835]=true, [152495]=true, [171268]=true,
-    },
-}
+-- 内置类型注册表属于共享常量基础能力，必须在配置UI和运行时回调之前始终可用。
+const.BuiltinDefinitions = {}
+const.BuiltinDefinitionsById = {}
+
+-- 返回所有内置类型共同支持的服务器类型集合。
+function const:GetAllBuiltinFlavors()
+    return {
+        [Client.FLAVOR.RETAIL] = true,
+        [Client.FLAVOR.FOREVER] = true,
+        [Client.FLAVOR.CLASSIC] = true,
+        [Client.FLAVOR.TBC] = true,
+        [Client.FLAVOR.WOTLK] = true,
+        [Client.FLAVOR.CATA] = true,
+        [Client.FLAVOR.MOP_CLASSIC] = true,
+    }
+end
+
+-- 返回当前服务器类型对应的物品排序表；不同服务器的数据必须分别维护。
+---@param definition table
+---@return table<number, number|boolean>
+function const:GetBuiltinItemRanks(definition)
+    local lists = definition and definition.itemRanksByFlavor
+    return lists and lists[Client:GetFlavor()] or {}
+end
+
+-- 比较两个内置物品：可用物品优先，其次按维护档位，未知档位最后，最终以物品ID稳定排序。
+---@param a table
+---@param b table
+---@return boolean
+function const:CompareBuiltinResults(a, b)
+    if a.isUsable ~= b.isUsable then return a.isUsable == true end
+    local aRank, bRank = a.sortId, b.sortId
+    if aRank ~= bRank then
+        if type(aRank) ~= "number" then return false end
+        if type(bRank) ~= "number" then return true end
+        return aRank < bRank
+    end
+    return a.item.id < b.item.id
+end
+
+-- 注册一个内置类型，列表顺序同时决定添加菜单中的显示顺序。
+---@param definition table
+function const:RegisterBuiltinDefinition(definition)
+    if not definition or not definition.id or self.BuiltinDefinitionsById[definition.id] then return end
+    self.BuiltinDefinitions[#self.BuiltinDefinitions + 1] = definition
+    self.BuiltinDefinitionsById[definition.id] = definition
+end
+
+---@param builtinId string | nil
+---@return boolean
+function const:IsBuiltinSupported(builtinId)
+    local definition = builtinId and self.BuiltinDefinitionsById[builtinId]
+    return definition ~= nil and Client:IsFlavorSupported(definition.flavors)
+end
+
+-- 返回当前服务器支持的内置类型，供新旧配置UI共用。
+---@return table[]
+function const:GetSupportedBuiltinDefinitions()
+    local definitions = {}
+    for _, definition in ipairs(self.BuiltinDefinitions) do
+        if Client:IsFlavorSupported(definition.flavors) then
+            definitions[#definitions + 1] = definition
+        end
+    end
+    return definitions
+end
+

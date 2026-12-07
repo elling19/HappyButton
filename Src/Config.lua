@@ -509,7 +509,7 @@ end
 ---@param eleList ElementConfig[]
 ---@return boolean
 function Config.IsTitleDuplicated(title, eleList)
-    -- 中文注释：自动名称不写入title，空标题无需参与重名检测。
+    -- 自动名称不写入title，空标题无需参与重名检测。
     if not title or title == "" then return false end
     -- 判断标题是否重复
     for _, ele in pairs(eleList) do
@@ -554,7 +554,7 @@ end
 function Config.IsBarChildType(eleType)
     return eleType == const.ELEMENT_TYPE.ITEM
         or eleType == const.ELEMENT_TYPE.ITEM_GROUP
-        or eleType == const.ELEMENT_TYPE.SCRIPT
+        or eleType == const.ELEMENT_TYPE.BUILTIN
         or eleType == const.ELEMENT_TYPE.MACRO
 end
 
@@ -567,7 +567,10 @@ local function CollectBarChildrenFromLegacy(legacyElements, outChildren)
     for _, child in ipairs(legacyElements) do
         if child.type == const.ELEMENT_TYPE.BAR then
             CollectBarChildrenFromLegacy(child.elements, outChildren)
-        elseif Config.IsBarChildType(child.type) then
+        elseif Config.IsBarChildType(child.type)
+            and not (child.type == const.ELEMENT_TYPE.BUILTIN
+                and child.extraAttr and child.extraAttr.builtinId == "foodDrink") then
+            -- 旧“食物与饮料”已永久移除，载入配置时直接删除对应元素。
             addon:compatibilizeConfig(child)
             table.insert(outChildren, child)
         end
@@ -601,11 +604,16 @@ function Config.NormalizeProfileElements()
         return
     end
     for _, ele in ipairs(addon.db.profile.elements) do
-        local bar = Config.NormalizeAsRootBar(ele, normalized)
-        if Config.IsTitleDuplicated(bar.title, normalized) then
-            bar.title = Config.CreateDuplicateTitle(bar.title, normalized)
+        -- 旧脚本类型已移除，遇到未知根元素时直接略过，不生成空按钮栏。
+        local isRemovedFoodDrink = ele.type == const.ELEMENT_TYPE.BUILTIN
+            and ele.extraAttr and ele.extraAttr.builtinId == "foodDrink"
+        if not isRemovedFoodDrink and (ele.type == const.ELEMENT_TYPE.BAR or Config.IsBarChildType(ele.type)) then
+            local bar = Config.NormalizeAsRootBar(ele, normalized)
+            if Config.IsTitleDuplicated(bar.title, normalized) then
+                bar.title = Config.CreateDuplicateTitle(bar.title, normalized)
+            end
+            table.insert(normalized, bar)
         end
-        table.insert(normalized, bar)
     end
     addon.db.profile.elements = normalized
 end
@@ -819,40 +827,6 @@ local function GetElementOptions(elements, topEleConfig, selectGroups)
                 }
                 elementSettingOrder = elementSettingOrder + 1
             end
-        end
-        if ele.type == const.ELEMENT_TYPE.SCRIPT then
-            local script = E:ToScript(ele)
-            elementSettingArgs.edit = {
-                order = elementSettingOrder,
-                type = 'input',
-                name = L["Script"],
-                multiline = 10,
-                width = "full",
-                validate = function(_, val)
-                    local func, loadstringErr = loadstring(val)
-                    if not func then
-                        local errMsg = L["Illegal script."] .. " " ..
-                            loadstringErr
-                        U.Print.PrintErrorText(errMsg)
-                        return errMsg
-                    end
-                    local status, pcallErr = pcall(func())
-                    if not status then
-                        local errMsg = L["Illegal script."] .. " " ..
-                            tostring(pcallErr)
-                        U.Print.PrintErrorText(errMsg)
-                        return errMsg
-                    end
-                    return true
-                end,
-                set = function(_, val)
-                    script.extraAttr.script = val
-                    HbFrame:ReloadEframeUI(updateFrameConfig)
-                    addon:UpdateOptions()
-                end,
-                get = function() return script.extraAttr.script end
-            }
-            elementSettingOrder = elementSettingOrder + 1
         end
         if ele.type == const.ELEMENT_TYPE.ITEM_GROUP then
             local itemGroup = E:ToItemGroup(ele)
@@ -1305,7 +1279,6 @@ local function GetElementOptions(elements, topEleConfig, selectGroups)
             local needActionVisualSeparator = (not isRoot)
                 and (ele.type == const.ELEMENT_TYPE.ITEM
                     or ele.type == const.ELEMENT_TYPE.ITEM_GROUP
-                    or ele.type == const.ELEMENT_TYPE.SCRIPT
                     or ele.type == const.ELEMENT_TYPE.MACRO)
             if needActionVisualSeparator then
                 baseSettingArgs.actionsSeparator = {
@@ -1998,72 +1971,7 @@ local function GetElementOptions(elements, topEleConfig, selectGroups)
                 textSettingOrder = textSettingOrder + 1
             end
             if isRoot or (E:IsLeaf(ele) and ele.isUseRootTexts == false) then
-                textSettingArgs.TextOfNameToogle = {
-                    order = textSettingOrder,
-                    width = 1,
-                    type = 'toggle',
-                    name = L["Item Name"],
-                    set = function(_, _)
-                        for tIndex, text in ipairs(ele.texts) do
-                            if text.text == "%n" then
-                                table.remove(ele.texts, tIndex)
-                                HbFrame:UpdateEframe(updateFrameConfig)
-                                return
-                            end
-                        end
-                        table.insert(ele.texts, Text:New("%n"))
-                        HbFrame:UpdateEframe(updateFrameConfig)
-                    end,
-                    get = function(_)
-                        if ele.texts == nil then
-                            ele.texts = {}
-                        end
-                        for _, text in ipairs(ele.texts) do
-                            if text.text == "%n" then
-                                return true
-                            end
-                        end
-                        return false
-                    end
-                }
-                textSettingOrder = textSettingOrder + 1
                 -- 文本名称生长方向
-                textSettingArgs.TextOfNameGrowth = {
-                    order = textSettingOrder,
-                    width = 1,
-                    type = 'select',
-                    values = const.TextGrowthOptions,
-                    name = L["Text Growth"],
-                    set = function(_, val)
-                        for _, text in ipairs(ele.texts) do
-                            if text.text == "%n" then
-                                text.growth = val
-                                HbFrame:UpdateEframe(updateFrameConfig)
-                                return
-                            end
-                        end
-                        HbFrame:UpdateEframe(updateFrameConfig)
-                    end,
-                    get = function(_)
-                        if ele.texts == nil then
-                            ele.texts = {}
-                        end
-                        for _, text in ipairs(ele.texts) do
-                            if text.text == "%n" then
-                                return text.growth
-                            end
-                        end
-                        return nil
-                    end
-                }
-                textSettingOrder = textSettingOrder + 1
-                textSettingArgs.space1 = {
-                    order = textSettingOrder,
-                    type = "description",
-                    width = "full",
-                    name = ""
-                }
-                textSettingOrder = textSettingOrder + 1
                 textSettingArgs.TextOfCountToogle = {
                     order = textSettingOrder,
                     width = 1,
@@ -2093,59 +2001,6 @@ local function GetElementOptions(elements, topEleConfig, selectGroups)
                     end
                 }
                 textSettingOrder = textSettingOrder + 1
-            end
-        end
-
-        -- 脚本设置事件监听
-        if ele.type == const.ELEMENT_TYPE.SCRIPT then
-            local eventSettingOrder = 1
-            local eventSettingArgs = {}
-            local eventSettingOptions = {
-                type = "group",
-                name = L["Event Settings"],
-                order = settingOrder,
-                args = eventSettingArgs
-            }
-            settingOrder = settingOrder + 1
-            args.eventSetting = eventSettingOptions
-            eventSettingArgs.borderGlowStatus = {
-                order = eventSettingOrder,
-                width = 2,
-                type = 'toggle',
-                name = L["Enable Event Listening"],
-                set = function(_, val)
-                    if val == false then
-                        ele.listenEvents = nil
-                    else
-                        ele.listenEvents = {}
-                    end
-                    HbFrame:ReloadEframeUI(updateFrameConfig)
-                end,
-                get = function(_)
-                    return ele.listenEvents ~= nil
-                end
-            }
-            eventSettingOrder = eventSettingOrder + 1
-            if ele.listenEvents ~= nil then
-                eventSettingArgs.selectEvents = {
-                    order = eventSettingOrder,
-                    width = 2,
-                    type = "multiselect",
-                    name = "",
-                    values = const.BUILDIN_EVENTS,
-                    get = function(_, key)
-                        return ele.listenEvents[key] ~= nil
-                    end,
-                    set = function(_, key, value)
-                        if value == true then
-                            ele.listenEvents[key] = {}
-                        else
-                            ele.listenEvents[key] = nil
-                        end
-                        HbFrame:ReloadEframeUI(updateFrameConfig)
-                    end,
-                }
-                eventSettingOrder = eventSettingOrder + 1
             end
         end
 
@@ -2379,62 +2234,6 @@ local function GetElementOptions(elements, topEleConfig, selectGroups)
                 },
                 order = 3,
             }
-            barChildrenCreateArgs["createScript"] = {
-                type = "group",
-                name = L["Script"],
-                args = {
-                    title = {
-                        order = 1,
-                        width = "full",
-                        type = "input",
-                        name = L["Title"],
-                        set = function(_, val)
-                            addon.G.tmpCreateScriptTitle = val
-                        end,
-                        get = function()
-                            return addon.G.tmpCreateScriptTitle
-                        end,
-                    },
-                    content = {
-                        order = 2,
-                        type = 'input',
-                        name = L["Script"],
-                        multiline = 10,
-                        width = "full",
-                        validate = function(_, val)
-                            local func, loadstringErr = loadstring(val)
-                            if not func then
-                                return L["Illegal script."] .. " " .. loadstringErr
-                            end
-                            return true
-                        end,
-                        set = function(_, val)
-                            addon.G.tmpCreateScriptVal = val
-                            local title = addon.G.tmpCreateScriptTitle
-                            if title == nil or title == "" or title == " " then
-                                title = L["Script"]
-                            end
-                            local script = E:ToScript(E:New(
-                                Config.GetNewElementTitle(title, ele.elements),
-                                const.ELEMENT_TYPE.SCRIPT))
-                            script.extraAttr.script = addon.G.tmpCreateScriptVal
-                            table.insert(ele.elements, script)
-
-                            addon.G.tmpCreateScriptTitle = nil
-                            addon.G.tmpCreateScriptVal = nil
-
-                            HbFrame:ReloadEframeUI(updateFrameConfig)
-                            AceConfigDialog:SelectGroup(addonName, unpack(
-                                selectGroupsAfterAddItemInBar))
-                        end,
-                        get = function()
-                            return addon.G.tmpCreateScriptVal
-                        end,
-                    },
-                },
-                order = 4,
-            }
-
             local barChildrenListArgs = {}
             local copySelectGroupsInBarChildren = U.Table.DeepCopyList(copySelectGroups)
             table.insert(copySelectGroupsInBarChildren, "barElementList")
@@ -2501,7 +2300,7 @@ local function GetElementOptions(elements, topEleConfig, selectGroups)
             if args.displaySetting then args.displaySetting.name = L["Display"] end
             if args.textSetting then args.textSetting.name = L["Text"] end
             if args.eventSetting then args.eventSetting.name = L["Event"] end
-            if (ele.type == const.ELEMENT_TYPE.ITEM_GROUP or ele.type == const.ELEMENT_TYPE.SCRIPT or ele.type == const.ELEMENT_TYPE.MACRO)
+            if (ele.type == const.ELEMENT_TYPE.ITEM_GROUP or ele.type == const.ELEMENT_TYPE.MACRO)
                 and args.elementSetting and args.baseSetting then
                 local movedArgs = args.baseSetting.args
                 if movedArgs then
@@ -2786,8 +2585,6 @@ function addon:OnInitialize()
         tmpCreateMacroTitle = nil,
         tmpCreateMacroVal = nil,
         tmpCreateMacroAst = nil,
-        tmpCreateScriptTitle = nil,
-        tmpCreateScriptVal = nil,
         tmpQuickItemType = const.ITEM_TYPE.ITEM,
         tmpQuickItemVal = nil,
         tmpNewText = nil, -- 添加文本
@@ -2820,8 +2617,6 @@ function addon:OnInitialize()
     Config.PatchAceConfigTooltipSetText()
     AceConfigDialog:SetDefaultSize(addonName, DEFAULT_CONFIG_UI_WIDTH, DEFAULT_CONFIG_UI_HEIGHT)
     self:RegisterChatCommand("hbo", "OpenOldConfig")
-    -- 初始化提示标志：新配置UI的 /hbo 提示每次登录只显示一次
-    self.newConfigHintShown = false
 end
 
 function addon:OpenConfig()
@@ -2850,11 +2645,6 @@ function addon:OpenNewConfig()
     local ConfigFrame = self:GetModule("ConfigFrame")
     if ConfigFrame then
         ConfigFrame:Toggle()
-        -- 每次登录只输出一次提示
-        if not self.newConfigHintShown then
-            U.Print.PrintInfoText(L["If you prefer the old editing window, use /hbo to open it."])
-            self.newConfigHintShown = true
-        end
     end
 end
 
@@ -2899,6 +2689,12 @@ function addon:compatibilizeConfig(element)
     if element.displayRule == nil then
         element.displayRule = {}
     end
+    -- 中文注释：显示名称功能已移除，加载配置时清理历史 %n 文本，避免继续保存无效设置。
+    if element.texts then
+        for index = #element.texts, 1, -1 do
+            if element.texts[index].text == "%n" then table.remove(element.texts, index) end
+        end
+    end
     if element.type == const.ELEMENT_TYPE.ITEM_GROUP then
         local itemGroup = E:ToItemGroup(element)
         if itemGroup.extraAttr == nil then
@@ -2914,10 +2710,10 @@ function addon:compatibilizeConfig(element)
             itemGroup.extraAttr.configSelectedItemIndex = 1
         end
     end
-    if element.type == const.ELEMENT_TYPE.SCRIPT then
-        local script = E:ToScript(element)
-        if script.extraAttr == nil then
-            script.extraAttr = {}
+    if element.type == const.ELEMENT_TYPE.BUILTIN then
+        local builtin = E:ToBuiltin(element)
+        if builtin.extraAttr == nil then
+            builtin.extraAttr = {}
         end
     end
     if element.type == const.ELEMENT_TYPE.MACRO then

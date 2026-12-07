@@ -103,7 +103,7 @@ local function UpdateGrid()
     end
 end
 
--- 中文注释：根据当前职业强调色刷新选择器中所有可见的选中状态。
+-- 根据当前职业强调色刷新选择器中所有可见的选中状态。
 local function RefreshPickerAccent()
     if not pickerFrame then return end
     if pickerFrame.titleText then
@@ -120,7 +120,7 @@ local function RefreshPickerAccent()
     for _, btn in ipairs(pickerFrame.filterBtns) do
         local active = btn.filterKey == curFilter
         local color = GUI.Colors.accent
-        -- 中文注释：筛选文字使用中性高亮，下划线统一使用暖金主题色。
+        -- 筛选文字使用中性高亮，下划线统一使用暖金主题色。
         btn.textFS:SetTextColor(unpack(active and GUI.Colors.text_highlight or GUI.Colors.text))
         btn.activeLine:SetColorTexture(unpack(color))
         btn.activeLine:SetShown(active)
@@ -223,7 +223,7 @@ local function CreatePickerFrame()
         tb.filterKey = fd.key
 
         tb:SetScript("OnClick", function(self)
-            -- 中文注释：切换类型过滤时重建列表并刷新网格。
+            -- 切换类型过滤时重建列表并刷新网格。
             curFilter = self.filterKey
             filteredIcons = GetIconList(curFilter)
             scrollRow = 0
@@ -369,7 +369,7 @@ end
 --   options   : { icon = currentFileID }
 -------------------------------------------------------------------------------
 function GUI:OpenIconPicker(callback, options)
-    -- 中文注释：首次调用时懒创建选择器，后续直接复用同一 Frame，避免重复建立按钮池。
+    -- 首次调用时懒创建选择器，后续直接复用同一 Frame，避免重复建立按钮池。
     if not pickerFrame then
         pickerFrame = CreatePickerFrame()
     end

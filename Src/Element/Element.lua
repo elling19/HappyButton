@@ -19,14 +19,16 @@ local Item = addon:GetModule("Item")
 ---@class Trigger: AceModule
 local Trigger = addon:GetModule("Trigger")
 
--- 中文注释：物品和技能始终按内容ID查询本地名称，其他元素允许自定义标题。
+-- 物品和技能始终按内容ID查询本地名称，其他元素允许自定义标题。
 function E:GetDisplayName(config)
     local L = LibStub("AceLocale-3.0"):GetLocale(addonName)
-    -- 中文注释：旧配置的物品标题也不参与显示，防止改换物品后仍显示旧名称。
+    -- 旧配置的物品标题也不参与显示，防止改换物品后仍显示旧名称。
     if config.type ~= const.ELEMENT_TYPE.ITEM and config.title and config.title ~= "" then return config.title end
     local attr = config.extraAttr or {}
     if attr.builtinId then
-        local keys = {foodDrink="Food and Drink", bandage="Bandages", scroll="Scrolls", potion="Potions", healingPotion="Healing Potions", manaPotion="Mana Potions", flask="Flasks"}
+        local keys = {buffFood="Buff Foods", experienceFood="Experience Foods", food="Foods", drink="Drinks", foodAndDrink="Food & Drink", healthstone="Healthstones",
+            bandage="Bandages", scroll="Scrolls", potion="Potions", healingPotion="Healing Potions",
+            manaPotion="Mana Potions", flask="Flasks"}
         return keys[attr.builtinId] and L[keys[attr.builtinId]] or tostring(attr.builtinId)
     end
     if config.type == const.ELEMENT_TYPE.ITEM and attr.id then
@@ -44,7 +46,7 @@ function E:GetDisplayName(config)
         return name or tostring(attr.id)
     end
     local keys = {[const.ELEMENT_TYPE.BAR]="Button Bar", [const.ELEMENT_TYPE.ITEM]="Item",
-        [const.ELEMENT_TYPE.SCRIPT]="Script", [const.ELEMENT_TYPE.MACRO]="Macro", [const.ELEMENT_TYPE.ITEM_GROUP]="Item Group"}
+        [const.ELEMENT_TYPE.BUILTIN]="Built-in", [const.ELEMENT_TYPE.MACRO]="Macro", [const.ELEMENT_TYPE.ITEM_GROUP]="Item Group"}
     return L[keys[config.type] or "Item"]
 end
 
@@ -56,7 +58,7 @@ function E:New(title, type)
     local config = {
         id = U.String.GenerateID(),
         isDisplayMouseEnter = false,
-        -- 中文注释：物品元素（含技能）不保存标题，名称由自身ID决定。
+        -- 物品元素（含技能）不保存标题，名称由自身ID决定。
         title = type ~= const.ELEMENT_TYPE.ITEM and title or nil,
         type = type,
         icon = 134400,
@@ -92,9 +94,9 @@ function E:InitExtraAttr(config)
 end
 
 ---@param config ElementConfig
----@return ScriptConfig
-function E:ToScript(config)
-    return E:InitExtraAttr(config) ---@type ScriptConfig
+---@return BuiltinConfig
+function E:ToBuiltin(config)
+    return E:InitExtraAttr(config) ---@type BuiltinConfig
 end
 
 ---@param config ElementConfig
@@ -135,7 +137,7 @@ end
 ---@param config ElementConfig
 ---@return boolean
 function E:IsLeaf(config)
-    if config.type == const.ELEMENT_TYPE.ITEM or config.type == const.ELEMENT_TYPE.ITEM_GROUP or config.type == const.ELEMENT_TYPE.SCRIPT or config.type == const.ELEMENT_TYPE.MACRO then
+    if config.type == const.ELEMENT_TYPE.ITEM or config.type == const.ELEMENT_TYPE.ITEM_GROUP or config.type == const.ELEMENT_TYPE.BUILTIN or config.type == const.ELEMENT_TYPE.MACRO then
         return true
     end
     return false
@@ -145,7 +147,7 @@ end
 ---@param config ElementConfig
 ---@return boolean
 function E:IsSingleIconConfig(config)
-    if config.type == const.ELEMENT_TYPE.BAR or config.type == const.ELEMENT_TYPE.SCRIPT then
+    if config.type == const.ELEMENT_TYPE.BAR or config.type == const.ELEMENT_TYPE.BUILTIN then
         return false
     else
         return true
@@ -337,14 +339,12 @@ function E:GetEvents(config, rootConfig)
         local macro = E:ToMacro(config)
         E:MergeEvents(events, E:GetMacroEvents(macro.extraAttr))
     end
-    if config.type == const.ELEMENT_TYPE.SCRIPT then
-        -- 中文注释：内置列表自动监听背包及异步物品信息，用户无需设置事件。
-        if config.extraAttr and config.extraAttr.builtinId then
-            E:MergeEvents(events, {BAG_UPDATE = {}, BAG_UPDATE_DELAYED = {}, GET_ITEM_INFO_RECEIVED = {},
-                ITEM_DATA_LOAD_RESULT = {}, PLAYER_ENTERING_WORLD = {}})
+    if config.type == const.ELEMENT_TYPE.BUILTIN then
+        -- 每个内置类型自行声明监听事件，新增类型无需再修改元素模型。
+        local definition = config.extraAttr and const.BuiltinDefinitionsById[config.extraAttr.builtinId]
+        if definition and definition.events then
+            E:MergeEvents(events, definition.events)
         end
-        -- 脚本类型自动增加玩家施法完成事件
-        E:MergeEvents(events, {["UNIT_SPELLCAST_SUCCEEDED"] = {{"player", }, }})
     end
     if config.triggers and #config.triggers > 0 then
         for _, trigger in ipairs(config.triggers) do

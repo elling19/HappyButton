@@ -17,7 +17,6 @@ function Text:New(text)
     ---@type TextConfig
     local textConfig = {
         text = text,
-        growth = nil,
     }
     return textConfig
 end

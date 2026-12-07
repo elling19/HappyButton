@@ -4,6 +4,8 @@ local addonName, _ = ...
 ---@field G table | nil
 local addon = LibStub('AceAddon-3.0'):GetAddon(addonName)
 
+local L = LibStub("AceLocale-3.0"):GetLocale(addonName)
+
 ---@class CONST: AceModule
 local const = addon:GetModule('CONST')
 
@@ -30,6 +32,9 @@ local Api = addon:GetModule("Api")
 ---@field ApplySkin fun(self: Skin, btn: Btn | nil, provider: string | nil): boolean
 ---@field BindSkinReferences fun(self: Skin, btn: Btn | nil)
 local Skin = addon:GetModule("Skin")
+
+---@class ManaRegen: AceModule
+local ManaRegen = addon:GetModule("ManaRegen", true)
 
 ---@type LibCustomGlow
 ---@diagnostic disable-next-line: assign-type-mismatch
@@ -223,7 +228,7 @@ function Btn:New(eFrame, cbInfo, cbIndex)
     obj.CbResult = cbInfo.r[cbIndex]
     obj.Button = CreateFrame("Button", ("HB-%s-%s-%s"):format(eFrame.Config.id, cbInfo.p.id, cbIndex),
         eFrame.Bar.BarFrame,
-        "SecureActionButtonTemplate")
+        "SecureActionButtonTemplate,SecureHandlerEnterLeaveTemplate")
     obj.Button:SetSize(eFrame.IconWidth, eFrame.IconHeight)
     obj.effects = {}
     Btn.CreateIcon(obj)
@@ -274,18 +279,23 @@ end
 --- @param btnIndex number 当前按钮下标，用来更新位置
 ---@param event EventString
 ---@param eventArgs any[]
-function Btn:UpdateByElementFrame(cbIndex, btnIndex, event, eventArgs)
+function Btn:UpdateByElementFrame(cbIndex, btnIndex, event, eventArgs, isBuiltinExtra)
     self.CbResult = self.CbInfo.r[cbIndex]
+    self.IsBuiltinFlyoutExtra = isBuiltinExtra == true
     local bar = self.EFrame.Bar
     local anchorFrame = bar.BarFrame
-    if self.EFrame:IsFlyoutEnabled() and bar.FlyoutFrame then
+    if isBuiltinExtra and self.CbInfo.builtinFlyoutFrame then
+        anchorFrame = self.CbInfo.builtinFlyoutFrame
+    elseif self.EFrame:IsFlyoutEnabled() and bar.FlyoutFrame then
         anchorFrame = bar.FlyoutFrame
     end
     if self.Button:GetParent() ~= anchorFrame then
         self.Button:SetParent(anchorFrame)
     end
     self.Button:ClearAllPoints()
-    if self.EFrame.Config.elesGrowth == const.GROWTH.LEFTTOP or self.EFrame.Config.elesGrowth == const.GROWTH.LEFTBOTTOM then
+    if isBuiltinExtra then
+        -- 中文注释：内置剩余结果的位置由 ElementFrame 按屏幕半区统一计算。
+    elseif self.EFrame.Config.elesGrowth == const.GROWTH.LEFTTOP or self.EFrame.Config.elesGrowth == const.GROWTH.LEFTBOTTOM then
         self.Button:SetPoint("RIGHT", anchorFrame, "RIGHT", -self.EFrame.IconWidth * (btnIndex - 1), 0)
     elseif self.EFrame.Config.elesGrowth == const.GROWTH.TOPLEFT or self.EFrame.Config.elesGrowth == const.GROWTH.TOPRIGHT then
         self.Button:SetPoint("BOTTOM", anchorFrame, "BOTTOM", 0, self.EFrame.IconHeight * (btnIndex - 1))
@@ -296,6 +306,17 @@ function Btn:UpdateByElementFrame(cbIndex, btnIndex, event, eventArgs)
     else
         -- 默认右下
         self.Button:SetPoint("LEFT", anchorFrame, "LEFT", self.EFrame.IconWidth * (btnIndex - 1), 0)
+    end
+    if isBuiltinExtra and not InCombatLockdown() and not self.builtinFlyoutClickWrapped then
+        self.Button:SetPropagateMouseMotion(true)
+        self.Button:SetFrameRef("BuiltinFlyout", self.CbInfo.builtinFlyoutFrame)
+        self.Button:WrapScript(self.Button, "OnClick", [=[
+            return nil, "close"
+        ]=], [=[
+            local flyout = self:GetFrameRef("BuiltinFlyout")
+            if flyout then flyout:Hide() end
+        ]=])
+        self.builtinFlyoutClickWrapped = true
     end
     self:EnsureSkinAppliedOnRender()
     if self.CbInfo.e[event] == nil or not E:CompareEventParam(self.CbInfo.e[event], eventArgs) then
@@ -355,6 +376,8 @@ function Btn:Update(event, eventArgs)
     end
     self:UpdateTexts()
     self:UpdateEffects()
+    -- 内置饮料复用当前按钮承载五秒回蓝显示，不重复创建图标、动作或快捷键。
+    if ManaRegen then ManaRegen:RefreshButton(self) end
 end
 
 -- 当修改Cvar的时候改变绑定事件
@@ -368,7 +391,7 @@ function Btn:UpdateRegisterForClicks()
     end
 end
 
--- 中文注释：参考 EllesmereUI 普通动作条，覆盖文字统一为 12 号描边白字且不叠加阴影。
+-- 参考 EllesmereUI 普通动作条，覆盖文字统一为 12 号描边白字且不叠加阴影。
 -- 使用本地字体与通用 OUTLINE 标志，保持中文字体兼容且不依赖其他插件。
 function Btn:ApplyOverlayFont(fontString)
     fontString:SetFont(FONT_PATH, 12, "OUTLINE")
@@ -377,7 +400,7 @@ function Btn:ApplyOverlayFont(fontString)
     fontString:SetShadowOffset(0, 0)
 end
 
--- 中文注释：快捷键与数量共用锚点和偏移设置，未配置时保留原有位置。
+-- 快捷键与数量共用锚点和偏移设置，未配置时保留原有位置。
 function Btn:ApplyOverlayPosition(fontString, kind, defaultAnchor, defaultX, defaultY)
     local config = self.CbInfo.p.isUseRootTexts == false and self.CbInfo.p or self.EFrame.Config
     local settings = config.overlayText and config.overlayText[kind] or {}
@@ -423,6 +446,8 @@ end
 ---@param event EventString
 function Btn:PassBindKeyCond(event)
     local bindKey = self.CbInfo.p.bindKey
+    -- 中文注释：内置 flyout 剩余按钮不复用主按钮绑定，避免隐藏项抢占同一快捷键。
+    if self.IsBuiltinFlyoutExtra then return false end
     -- Flyout bar 下，子按钮仅在 flyout 展开时允许按键触发
     if self.EFrame:IsFlyoutEnabled() then
         local bar = self.EFrame.Bar
@@ -542,7 +567,6 @@ end
 
 -- 创建文本Text
 function Btn:UpdateTexts()
-    local margin = 5 -- 距离btn偏移量
     if self.Texts == nil then
         self.Texts = {}
     end
@@ -550,14 +574,18 @@ function Btn:UpdateTexts()
     if self.CbInfo.p.isUseRootTexts == false then
         texts = self.CbInfo.p.texts or {}
     end
+    -- 中文注释：显示名称表达式已移除，历史配置中的 %n 在渲染时直接略过。
+    local supportedTexts = {}
+    for _, text in ipairs(texts) do
+        if text.text ~= "%n" then table.insert(supportedTexts, text) end
+    end
+    texts = supportedTexts
     for tIndex, text in ipairs(texts) do
         if tIndex > #self.Texts then
             local textFrame = CreateFrame("Frame", nil, self.Button)
             local fString = textFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
             fString:SetPoint("CENTER", textFrame, "CENTER")
-            if text.text == "%n" then
-                self:ApplyFontStyle(fString, 0.30, 11, 24)
-            elseif text.text == "%s" then
+            if text.text == "%s" then
                 -- 创建时按字体大小计算固定尺寸，避免战斗中 GetStringWidth 返回秘密值
                 local countFontSize = 12
                 self:ApplyFontStyleBySize(fString, countFontSize)
@@ -566,48 +594,6 @@ function Btn:UpdateTexts()
             table.insert(self.Texts, {textFrame, fString})
         end
         local textFrame, fString = unpack(self.Texts[tIndex])
-        if text.text == "%n" then
-            local t = self.CbResult.text or (self.CbResult.item and self.CbResult.item.name) or self.CbInfo.p.title or ""
-            if text.growth == const.TEXT_GROWTH.TOP then
-                fString:SetText(U.String.ToVertical(t))
-                textFrame:ClearAllPoints()
-                textFrame:SetSize(self.EFrame.IconWidth, fString:GetStringHeight())
-                textFrame:SetPoint("BOTTOM", self.Button, "TOP", 0, margin)
-            elseif text.growth == const.TEXT_GROWTH.BOTTOM then
-                fString:SetText(U.String.ToVertical(t))
-                textFrame:ClearAllPoints()
-                textFrame:SetSize(self.EFrame.IconWidth, fString:GetStringHeight())
-                textFrame:SetPoint("TOP", self.Button, "BOTTOM", 0, -margin)
-            elseif text.growth == const.TEXT_GROWTH.LEFT then
-                fString:SetText(t)
-                textFrame:ClearAllPoints()
-                textFrame:SetSize(fString:GetStringWidth(), self.EFrame.IconHeight)
-                textFrame:SetPoint("RIGHT", self.Button, "LEFT", -margin, 0)
-            elseif text.growth == const.TEXT_GROWTH.RIGHT then
-                fString:SetText(t)
-                textFrame:ClearAllPoints()
-                textFrame:SetSize(fString:GetStringWidth(), self.EFrame.IconHeight)
-                textFrame:SetPoint("LEFT", self.Button, "RIGHT", margin, 0)
-            else
-                -- 如果没有配置生长方向，使用下面的默认方向
-                if self.EFrame:IsHorizontal() then
-                    fString:SetText(U.String.ToVertical(t))
-                    textFrame:ClearAllPoints()
-                    textFrame:SetSize(fString:GetStringWidth(), fString:GetStringHeight())
-                    textFrame:SetPoint("TOP", self.Button, "BOTTOM", 0, -margin)
-                else
-                    fString:SetText(t)
-                    textFrame:ClearAllPoints()
-                    textFrame:SetSize(fString:GetStringWidth(), fString:GetStringHeight())
-                    textFrame:SetPoint("LEFT", self.Button, "RIGHT", margin, 0)
-                end
-            end
-            if self.CbResult.isLearned == false then
-                fString:SetTextColor(0.45, 0.45, 0.45, 1)
-            else
-                fString:SetTextColor(unpack(TEXT_COLOR_WHITE))
-            end
-        end
         if text.text == "%s" then
             if self.CbResult.count ~= nil then
                 fString:SetText(tostring(self.CbResult.count))
@@ -781,7 +767,7 @@ function Btn:SetIcon()
         self:CreateIcon()
     end
     self.Icon:SetTexture(r.icon or (r.item and r.item.icon) or 134400)
-    -- 中文注释：任务角标独立于图标与品质边框，结果切换时同步显示或清除。
+    -- 任务角标独立于图标与品质边框，结果切换时同步显示或清除。
     addon:GetModule("Item"):UpdateQuestOverlay(self.Button, r.item)
     local isDesaturated = false
     if r.effects then
@@ -915,22 +901,54 @@ function Btn:SetScriptEvent()
         local macroText = ""
         macroText = macroText .. r.macro
         self.Button:SetAttribute("macrotext", self:AppendFlyoutCloseMacro(macroText))
+    else
+        -- 中文注释：清空占位按钮的宏即可禁用动作，不能移除安全动作模板的 OnClick 处理。
+        self.Button:SetAttribute("type", "macro")
+        self.Button:SetAttribute("macrotext", "")
     end
 end
 
--- 设置button鼠标移入事件
+-- 标注后续扩展提示来自 HappyButton，避免与游戏原生物品信息混淆。
+function Btn:AddTooltipAttribution()
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine(L["HappyButton Tooltip Attribution"], 0.45, 0.8, 1, true)
+end
+
+-- 为内置物品按钮追加分类说明与玩家操作说明，保留原物品 Tooltip 内容。
+function Btn:AddBuiltinTooltip()
+    local config = self.CbInfo and self.CbInfo.p
+    local attr = config and config.extraAttr
+    if not config or config.type ~= const.ELEMENT_TYPE.BUILTIN or not attr or not attr.builtinId then return end
+
+    Btn:AddTooltipAttribution()
+    GameTooltip:AddLine(string.format(L["Built-in Tooltip Title"], E:GetDisplayName(config)), 0.25, 0.8, 1)
+    local definition = const.BuiltinDefinitionsById[attr.builtinId]
+    if definition and definition.tooltipDescriptionKey and L[definition.tooltipDescriptionKey] then
+        -- 每个内置类型可通过定义参数追加专属功能说明，避免在通用按钮 Tooltip 中硬编码类型。
+        GameTooltip:AddLine(L[definition.tooltipDescriptionKey], 0.45, 0.85, 1, true)
+    end
+    if not self.CbResult or self.CbResult.item == nil then return true end
+    if self.IsBuiltinFlyoutExtra then
+        GameTooltip:AddLine(L["Built-in Tooltip Use Extra"], 0.35, 1, 0.35, true)
+    else
+        GameTooltip:AddLine(L["Built-in Tooltip Use Primary"], 0.35, 1, 0.35, true)
+        if self.CbInfo.r and #self.CbInfo.r > 1 then
+            GameTooltip:AddLine(L["Built-in Tooltip Open Flyout"], 0.35, 1, 0.35, true)
+        end
+    end
+    return true
+end
+
+-- 设置button鼠标移入事件。
 function Btn:SetShowGameTooltip()
     local r = self.CbResult
-    if r == nil or r.item == nil then
-        return
-    end
+    if r == nil then return end
     local item = r.item
-    if item == nil then
-        return
-    end
     ---@diagnostic disable-next-line: param-type-mismatch
     GameTooltip:SetOwner(self.Button, "ANCHOR_RIGHT") -- 设置提示显示的位置
-    if item.type == const.ITEM_TYPE.ITEM then
+    if item == nil then
+        GameTooltip:ClearLines()
+    elseif item.type == const.ITEM_TYPE.ITEM then
         GameTooltip:SetItemByID(item.id)
     elseif item.type == const.ITEM_TYPE.EQUIPMENT then
         GameTooltip:SetItemByID(item.id)
@@ -948,6 +966,10 @@ function Btn:SetShowGameTooltip()
         local speciesId, petGUID = C_PetJournal.FindPetIDByName(speciesName)
         GameTooltip:SetCompanionPet(petGUID)
     end
+    -- 配置预览传入轻量上下文表，直接调用模块方法以兼容其不继承 Btn 方法的情况。
+    local hasBuiltinTooltip = Btn.AddBuiltinTooltip(self)
+    GameTooltip:Show()
+    return hasBuiltinTooltip == true
 end
 
 -- 设置button的鼠标移入移出事件
@@ -961,6 +983,7 @@ function Btn:SetMouseEvent()
 end
 
 function Btn:Delete()
+    if ManaRegen then ManaRegen:DetachButton(self) end
     if self.isMasqueSkinned and self.MasqueGroup and self.MasqueGroup.RemoveButton and self.Button then
         pcall(self.MasqueGroup.RemoveButton, self.MasqueGroup, self.Button)
     end

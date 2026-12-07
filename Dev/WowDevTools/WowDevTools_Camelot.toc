@@ -1,0 +1,11 @@
+## Interface: 16001
+## AllowLoadGameType: camelot
+## Title: WowDevTools
+## Notes: Developer utilities and local database scanners.
+## Author: CN Cryy
+## Version: 0.1.0
+## SavedVariables: WowDevToolsDB
+
+Core.lua
+ScannerItem.lua
+UI.lua

@@ -94,6 +94,160 @@ function ElementFrame:IsFlyoutEnabled()
     return self.Config and self.Config.flyout == true
 end
 
+---@param cb ElementCbInfo
+---@return boolean
+function ElementFrame:IsBuiltinFlyout(cb)
+    return cb ~= nil and cb.p ~= nil and cb.p.type == const.ELEMENT_TYPE.BUILTIN
+end
+
+-- 为内置类型创建独立的受保护 flyout，战斗中由安全悬停片段控制显示。
+---@param cb ElementCbInfo
+---@param primaryBtn Btn
+function ElementFrame:EnsureBuiltinFlyout(cb, primaryBtn)
+    if not self:IsBuiltinFlyout(cb) or not primaryBtn or not primaryBtn.Button then return end
+    if cb.builtinFlyoutFrame == nil then
+        cb.builtinFlyoutFrame = CreateFrame("Frame", nil, self.Window, "SecureHandlerShowHideTemplate")
+        cb.builtinFlyoutFrame:SetFrameStrata(self.Bar.BarFrame:GetFrameStrata())
+        cb.builtinFlyoutFrame:SetFrameLevel(self.Bar.BarFrame:GetFrameLevel() + 1)
+        cb.builtinFlyoutFrame:Hide()
+    end
+    if not InCombatLockdown() then
+        if cb.builtinFlyoutHoverFrame == nil then
+            -- 中文注释：安全悬停区域覆盖主按钮与 flyout，离开整个区域时在战斗内外统一收起。
+            cb.builtinFlyoutHoverFrame = CreateFrame("Frame", nil, self.Window, "SecureHandlerEnterLeaveTemplate")
+            cb.builtinFlyoutHoverFrame:SetFrameStrata(self.Bar.BarFrame:GetFrameStrata())
+            cb.builtinFlyoutHoverFrame:SetFrameLevel(self.Bar.BarFrame:GetFrameLevel())
+            cb.builtinFlyoutHoverFrame:SetMouseMotionEnabled(true)
+            cb.builtinFlyoutHoverFrame:SetMouseClickEnabled(false)
+            cb.builtinFlyoutHoverFrame:SetFrameRef("BuiltinFlyout", cb.builtinFlyoutFrame)
+            cb.builtinFlyoutHoverFrame:SetAttribute("_onleave", [=[
+                local flyout = self:GetFrameRef("BuiltinFlyout")
+                if flyout then flyout:Hide() end
+            ]=])
+        end
+        primaryBtn.Button:SetPropagateMouseMotion(true)
+        primaryBtn.Button:SetFrameRef("BuiltinFlyout", cb.builtinFlyoutFrame)
+        if not primaryBtn.builtinFlyoutEnterWrapped then
+            -- 中文注释：使用安全 WrapScript 保留按钮原有 tooltip，并确保战斗内外鼠标移入都可直接展开。
+            primaryBtn.Button:WrapScript(primaryBtn.Button, "OnEnter", [=[
+                local flyout = self:GetFrameRef("BuiltinFlyout")
+                if flyout and flyout:GetAttribute("hasItems") then flyout:Show() end
+            ]=])
+            primaryBtn.builtinFlyoutEnterWrapped = true
+        end
+    end
+end
+
+-- 内置 flyout 根据主按钮所在屏幕半区避让屏幕边缘。
+---@param cb ElementCbInfo
+function ElementFrame:UpdateBuiltinFlyoutLayout(cb)
+    local flyout = cb and cb.builtinFlyoutFrame
+    local primary = cb and cb.btns and cb.btns[1] and cb.btns[1].Button
+    local extraCount = cb and cb.btns and math.max(0, #cb.btns - 1) or 0
+    if not flyout then return end
+    if not primary then
+        flyout:SetAttribute("hasItems", false)
+        flyout:Hide()
+        if cb.builtinFlyoutHoverFrame then cb.builtinFlyoutHoverFrame:Hide() end
+        return
+    end
+    flyout:SetAttribute("hasItems", extraCount > 0)
+    if extraCount == 0 then
+        flyout:Hide()
+        if cb.builtinFlyoutHoverFrame then cb.builtinFlyoutHoverFrame:Hide() end
+        return
+    end
+
+    local centerX, centerY = primary:GetCenter()
+    -- 中文注释：按物理屏幕坐标比较半区，避免依附在缩放框体时方向误判。
+    local primaryScale = primary:GetEffectiveScale()
+    local uiScale = UIParent:GetEffectiveScale()
+    centerX = centerX and centerX * primaryScale
+    centerY = centerY and centerY * primaryScale
+    local screenWidth = UIParent:GetWidth() * uiScale
+    local screenHeight = UIParent:GetHeight() * uiScale
+    local direction = cb.p.builtinFlyout and cb.p.builtinFlyout.direction
+    if direction ~= const.BUILTIN_FLYOUT_DIRECTION.UP
+        and direction ~= const.BUILTIN_FLYOUT_DIRECTION.DOWN
+        and direction ~= const.BUILTIN_FLYOUT_DIRECTION.LEFT
+        and direction ~= const.BUILTIN_FLYOUT_DIRECTION.RIGHT then
+        direction = nil
+    end
+    if direction == nil then
+        if self:IsHorizontal() then
+            direction = centerY and centerY >= screenHeight / 2
+                and const.BUILTIN_FLYOUT_DIRECTION.DOWN or const.BUILTIN_FLYOUT_DIRECTION.UP
+        else
+            direction = centerX and centerX >= screenWidth / 2
+                and const.BUILTIN_FLYOUT_DIRECTION.LEFT or const.BUILTIN_FLYOUT_DIRECTION.RIGHT
+        end
+    end
+
+    flyout:ClearAllPoints()
+    local hoverFrame = cb.builtinFlyoutHoverFrame
+    if hoverFrame then
+        hoverFrame:ClearAllPoints()
+        hoverFrame:Show()
+    end
+    if direction == const.BUILTIN_FLYOUT_DIRECTION.UP or direction == const.BUILTIN_FLYOUT_DIRECTION.DOWN then
+        flyout:SetSize(self.IconWidth, self.IconHeight * extraCount)
+        if direction == const.BUILTIN_FLYOUT_DIRECTION.DOWN then
+            flyout:SetPoint("TOP", primary, "BOTTOM", 0, 0)
+            if hoverFrame then hoverFrame:SetPoint("TOP", primary, "TOP", 0, 0) end
+        else
+            flyout:SetPoint("BOTTOM", primary, "TOP", 0, 0)
+            if hoverFrame then hoverFrame:SetPoint("BOTTOM", primary, "BOTTOM", 0, 0) end
+        end
+        if hoverFrame then hoverFrame:SetSize(self.IconWidth, self.IconHeight * (extraCount + 1)) end
+    else
+        flyout:SetSize(self.IconWidth * extraCount, self.IconHeight)
+        if direction == const.BUILTIN_FLYOUT_DIRECTION.LEFT then
+            flyout:SetPoint("RIGHT", primary, "LEFT", 0, 0)
+            if hoverFrame then hoverFrame:SetPoint("RIGHT", primary, "RIGHT", 0, 0) end
+        else
+            flyout:SetPoint("LEFT", primary, "RIGHT", 0, 0)
+            if hoverFrame then hoverFrame:SetPoint("LEFT", primary, "LEFT", 0, 0) end
+        end
+        if hoverFrame then hoverFrame:SetSize(self.IconWidth * (extraCount + 1), self.IconHeight) end
+    end
+
+    for index = 2, #cb.btns do
+        local button = cb.btns[index].Button
+        button:ClearAllPoints()
+        if direction == const.BUILTIN_FLYOUT_DIRECTION.UP or direction == const.BUILTIN_FLYOUT_DIRECTION.DOWN then
+            if direction == const.BUILTIN_FLYOUT_DIRECTION.DOWN then
+                button:SetPoint("TOP", flyout, "TOP", 0, -self.IconHeight * (index - 2))
+            else
+                button:SetPoint("BOTTOM", flyout, "BOTTOM", 0, self.IconHeight * (index - 2))
+            end
+        elseif direction == const.BUILTIN_FLYOUT_DIRECTION.LEFT then
+            button:SetPoint("RIGHT", flyout, "RIGHT", -self.IconWidth * (index - 2), 0)
+        else
+            button:SetPoint("LEFT", flyout, "LEFT", self.IconWidth * (index - 2), 0)
+        end
+    end
+end
+
+-- 在按钮条移动或重新依附后递归刷新所有内置 flyout 方向。
+---@param cb ElementCbInfo | nil
+function ElementFrame:RefreshBuiltinFlyoutLayouts(cb)
+    if not cb then return end
+    if self:IsBuiltinFlyout(cb) then self:UpdateBuiltinFlyoutLayout(cb) end
+    for _, child in ipairs(cb.c or {}) do
+        self:RefreshBuiltinFlyoutLayouts(child)
+    end
+end
+
+-- 统一收起元素树中已展开的内置 flyout。
+---@param cb ElementCbInfo | nil
+function ElementFrame:HideBuiltinFlyouts(cb)
+    if not cb then return end
+    if cb.builtinFlyoutFrame then cb.builtinFlyoutFrame:Hide() end
+    for _, child in ipairs(cb.c or {}) do
+        self:HideBuiltinFlyouts(child)
+    end
+end
+
 
 ---@return number
 function ElementFrame:GetIconBaseSize()
@@ -122,7 +276,7 @@ function ElementFrame:GetScaledValue(ratio, minValue, maxValue)
 end
 
 function ElementFrame:RefreshFontMetrics()
-    -- 中文注释：与普通动作条及预览统一覆盖文字字号，不随按钮放大而过度增长。
+    -- 与普通动作条及预览统一覆盖文字字号，不随按钮放大而过度增长。
     self.BindkeyFontSize = 12
     self.BindkeyMargin = self:GetScaledValue(0.06, 2, 8)
     self.CountFontSize = 12
@@ -211,12 +365,12 @@ function ElementFrame:GetCbs(eleConfig, rootConfig)
             cb = { f = ECB.CallbackOfSeqMode, p = itemGroup, r = {}, btns = {}, e = E:GetEvents(itemGroup, rootConfig), loadCondEvents = E:GetLoadCondEvents(eleConfig), root = rootConfig or eleConfig, c = nil }
         end
         return cb
-    elseif eleConfig.type == const.ELEMENT_TYPE.SCRIPT then
-        local script = E:ToScript(eleConfig)
-        -- 中文注释：内置列表通过分类标识运行，无需保存脚本文本。
-        if script.extraAttr.builtinId or script.extraAttr.script then
+    elseif eleConfig.type == const.ELEMENT_TYPE.BUILTIN then
+        local builtin = E:ToBuiltin(eleConfig)
+        -- 内置列表只接受程序维护的稳定标识，不读取或执行任意文本。
+        if const:IsBuiltinSupported(builtin.extraAttr.builtinId) then
             ---@type ElementCbInfo
-            local cb = { f = ECB.CallbackOfScriptMode, p = script, r = {}, btns = {}, e = E:GetEvents(script, rootConfig), loadCondEvents = E:GetLoadCondEvents(eleConfig), root = rootConfig or eleConfig, c = nil }
+            local cb = { f = ECB.CallbackOfBuiltinMode, p = builtin, r = {}, btns = {}, e = E:GetEvents(builtin, rootConfig), loadCondEvents = E:GetLoadCondEvents(eleConfig), root = rootConfig or eleConfig, c = nil }
             return cb
         else
             return nil
@@ -227,7 +381,9 @@ function ElementFrame:GetCbs(eleConfig, rootConfig)
         local bar = E:ToBar(eleConfig)
         if bar.elements then
             for _, _eleConfig in ipairs(bar.elements) do
-                table.insert(cCb, ElementFrame:GetCbs(_eleConfig, rootConfig or eleConfig))
+                -- 不支持当前服务器的内置元素没有回调，构建按钮栏时直接略过。
+                local childCb = ElementFrame:GetCbs(_eleConfig, rootConfig or eleConfig)
+                if childCb then table.insert(cCb, childCb) end
             end
         end
         local cb = { f = nil, p = bar, r = {}, btns = {}, e = E:GetEvents(bar, rootConfig), loadCondEvents = E:GetLoadCondEvents(eleConfig), root = rootConfig or eleConfig, c = cCb }
@@ -548,7 +704,7 @@ function ElementFrame:UpdateFlyoutBindkey(event)
             self.Bar.FlyoutBindkeyString:SetTextColor(1, 1, 1, 1)
             self.Bar.FlyoutBindkeyString:SetShadowColor(0, 0, 0, 0.95)
             self.Bar.FlyoutBindkeyString:SetShadowOffset(1, -1)
-            -- 中文注释：抽屉入口同样使用统一描边与无阴影样式。
+            -- 抽屉入口同样使用统一描边与无阴影样式。
             Btn:ApplyOverlayFont(self.Bar.FlyoutBindkeyString)
         end
         if self.Bar.FlyoutBindKey ~= bindKey.key then
@@ -620,6 +776,19 @@ function ElementFrame:ClearCbBtns(cb)
             cb.btns[i] = nil
         end
     end
+    if cb.builtinFlyoutFrame then
+        -- 中文注释：重建元素树时同步销毁内置 flyout，避免已展开的旧框体残留。
+        cb.builtinFlyoutFrame:Hide()
+        cb.builtinFlyoutFrame:ClearAllPoints()
+        cb.builtinFlyoutFrame:SetParent(nil)
+        cb.builtinFlyoutFrame = nil
+    end
+    if cb.builtinFlyoutHoverFrame then
+        cb.builtinFlyoutHoverFrame:Hide()
+        cb.builtinFlyoutHoverFrame:ClearAllPoints()
+        cb.builtinFlyoutHoverFrame:SetParent(nil)
+        cb.builtinFlyoutHoverFrame = nil
+    end
     if cb.c then
         for _, c in ipairs(cb.c) do
             self:ClearCbBtns(c)
@@ -636,7 +805,8 @@ function ElementFrame:CountCbBtnNumber(cb)
     end
     local count = 0
     if cb.btns then
-        count = count + #cb.btns
+        -- 中文注释：内置类型在主条上始终只占一格，其余结果放入独立 flyout。
+        count = count + (self:IsBuiltinFlyout(cb) and math.min(1, #cb.btns) or #cb.btns)
     end
     if cb.c then
         for _, c in ipairs(cb.c) do
@@ -741,17 +911,21 @@ function ElementFrame:ExcuteCb(cb, btnIndex, event, eventArgs)
         cb.r = {}
     end
     local cbBtnIndex = 0
-    for _, r in ipairs(cb.r) do
+    for resultIndex, r in ipairs(cb.r) do
         if r.isHideBtn ~= true then
-            btnIndex.index = btnIndex.index + 1
             cbBtnIndex = cbBtnIndex + 1
+            local isBuiltinExtra = self:IsBuiltinFlyout(cb) and cbBtnIndex > 1
+            if not isBuiltinExtra then btnIndex.index = btnIndex.index + 1 end
             -- 如果图标不足，补全图标
             if cbBtnIndex > #cb.btns then
                 local btn = Btn:New(self, cb, cbBtnIndex)
                 table.insert(cb.btns, btn)
             end
             local btn = cb.btns[cbBtnIndex]
-            btn:UpdateByElementFrame(cbBtnIndex, btnIndex.index, event, eventArgs)
+            btn:UpdateByElementFrame(resultIndex, btnIndex.index, event, eventArgs, isBuiltinExtra)
+            if self:IsBuiltinFlyout(cb) and cbBtnIndex == 1 then
+                self:EnsureBuiltinFlyout(cb, btn)
+            end
         end
     end
     -- 如果按钮过多，删除冗余按钮
@@ -761,6 +935,7 @@ function ElementFrame:ExcuteCb(cb, btnIndex, event, eventArgs)
             cb.btns[i] = nil
         end
     end
+    if self:IsBuiltinFlyout(cb) then self:UpdateBuiltinFlyoutLayout(cb) end
 end
 
 -- 战斗外更新
@@ -881,6 +1056,7 @@ function ElementFrame:UpdateWindow()
     local frameAnchorPos = self.Config.anchorPos or const.ANCHOR_POS.CENTER
     local attachFrameAnchorPos = self.Config.attachFrameAnchorPos or const.ANCHOR_POS.CENTER
     self.Window:SetPoint(frameAnchorPos, self.attachFrame, attachFrameAnchorPos, x, y)
+    self:RefreshBuiltinFlyoutLayouts(self.Cbs)
 end
 
 -- 创建编辑模式背景
@@ -908,6 +1084,7 @@ function ElementFrame:SetBarHidden()
     if self.Bar.FlyoutFrame then
         self.Bar.FlyoutFrame:Hide()
     end
+    self:HideBuiltinFlyouts(self.Cbs)
 end
 
 --- 将单个Bar类型设置成不透明
