@@ -412,3 +412,6 @@ L["Built-in Tooltip Open Flyout"] = "鼠标移入：展开其他匹配物品"
 L["Built-in Tooltip Use Extra"] = "左键：使用此物品并收起列表"
 L["Drinking"] = "喝水"
 L["Drink Mana Regen Tooltip"] = "显示法力百分比、饮水状态及五秒规则回蓝提示。"
+
+-- 预览卡片固定标题。
+L["Preview"] = "预览"

@@ -504,7 +504,8 @@ function GUI:VGroup(parent, label, widget, help, options)
             or availableControlWidth
         lbl:ClearAllPoints()
         lbl:SetPoint("LEFT", container, "LEFT", 12, 0)
-        lbl:SetWidth(labelWidth - (container.helpBtn and 22 or 12))
+        -- 帮助图标紧贴文字，标签列宽仍用于右侧控件布局。
+        lbl:SetWidth(container.helpBtn and math_min(lbl:GetStringWidth(), labelWidth - 22) or labelWidth - 12)
         lbl:SetJustifyH("LEFT")
         lbl:SetWordWrap(false)
 
@@ -900,6 +901,18 @@ function GUI:CreateTabGroup(parent, tabs, item)
     local result = {
         frame = bar,
         buttons = buttons,
+        -- 根据可用宽度重新分配页签，供同行标题布局复用。
+        SetWidth = function(value)
+            local factor = math_min(1, math_max(1, value) / totalWidth)
+            bar:SetWidth(totalWidth * factor)
+            local offset = 0
+            for index, button in ipairs(buttons) do
+                button:ClearAllPoints()
+                button:SetPoint("LEFT", bar, "LEFT", offset, 0)
+                button:SetWidth(tabWidths[index] * factor)
+                offset = offset + tabWidths[index] * factor
+            end
+        end,
         Select = Select,
         RefreshAccent = function()
             local accent = GUI.Colors.accent
@@ -936,10 +949,11 @@ function GUI:CreateRemoveButton(parent, onClick)
     return button
 end
 
-function GUI:CreateCloseButton(parent, onClick)
+function GUI:CreateCloseButton(parent, onClick, iconOnly)
     local btn = CreateFrame("Button", nil, parent, "BackdropTemplate")
     btn:SetSize(24, 24)
-    GUI:StyleControl(btn, GUI.Colors.header)
+    -- 可选纯图标模式不绘制背景与边框，仅通过图标颜色反馈悬停。
+    if not iconOnly then GUI:StyleControl(btn, GUI.Colors.header) end
     local icon = btn:CreateFontString(nil, "OVERLAY")
     icon:SetFont(GUI.Fonts.normal, 17, "OUTLINE")
     icon:SetPoint("CENTER", 0, 1)
@@ -947,16 +961,18 @@ function GUI:CreateCloseButton(parent, onClick)
     icon:SetTextColor(unpack(GUI.Colors.text))
     btn.icon = icon
     TrackStyledControl(btn, function()
-        GUI:StyleControl(btn, GUI.Colors.header)
+        if not iconOnly then GUI:StyleControl(btn, GUI.Colors.header) end
         icon:SetTextColor(unpack(GUI.Colors.text))
     end)
     btn:HookScript("OnEnter", function(self)
-        self:SetBackdropColor(unpack(GUI.Colors.button_hover))
-        self:SetBackdropBorderColor(unpack(GUI.Colors.border_highlight))
+        if not iconOnly then
+            self:SetBackdropColor(unpack(GUI.Colors.button_hover))
+            self:SetBackdropBorderColor(unpack(GUI.Colors.border_highlight))
+        end
         icon:SetTextColor(unpack(GUI.Colors.accent))
     end)
     btn:HookScript("OnLeave", function()
-        GUI:StyleControl(btn, GUI.Colors.header)
+        if not iconOnly then GUI:StyleControl(btn, GUI.Colors.header) end
         icon:SetTextColor(unpack(GUI.Colors.text))
     end)
     if onClick then btn:SetScript("OnClick", onClick) end
@@ -1249,7 +1265,12 @@ function GUI:CreateKeybinding(parent, item)
         else
             cancelBtn:Hide()
         end
+        -- 取消按钮隐藏时让绑定按钮贴齐右边缘，不保留不可见按钮的空位。
+        btn:ClearAllPoints()
+        btn:SetPoint("RIGHT", container, "RIGHT", cancelBtn:IsShown() and -(gap + cancelWidth) or 0, 0)
+        btn:SetWidth(math_max(1, container:GetWidth() - (cancelBtn:IsShown() and (gap + cancelWidth) or 0)))
     end
+    container:SetScript("OnSizeChanged", refreshCancelButton)
 
     local function refreshText()
         local key = getCurrentBinding()
@@ -2227,7 +2248,7 @@ CloseActiveDropdown = function()
 end
 
 -- 创建常驻页签面板，表单由调用方填充，内置选项保留独立滚动。
-function GUI:CreateChoicePanel(parent, width, onSelect)
+function GUI:CreateChoicePanel(parent, width, onSelect, layout)
     local panel = CreateFrame("Frame", nil, parent)
     panel:SetWidth(width)
     panel:EnableMouse(true)
@@ -2237,6 +2258,11 @@ function GUI:CreateChoicePanel(parent, width, onSelect)
     panel.title:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, -2)
     panel.title:SetJustifyH("LEFT")
     panel.title:SetWordWrap(false)
+    -- 同行标题以较大字号区分页签，不再使用竖线分隔。
+    if layout and layout.inlineTitle then
+        panel.title:SetFont(GUI.Fonts.normal, GUI.Fonts.size_header, "")
+        panel.title:SetTextColor(unpack(GUI.Colors.text))
+    end
 
     local tabs = {
         {key="item", label=L["Item"]}, {key="spell", label=L["Spell"]},
@@ -2250,7 +2276,7 @@ function GUI:CreateChoicePanel(parent, width, onSelect)
     panel.pages = {}
     for _, tab in ipairs(tabs) do
         local page = CreateFrame("Frame", nil, panel)
-        page:SetPoint("TOPLEFT", 0, -50)
+        page:SetPoint("TOPLEFT", 0, layout and layout.inlineTitle and -30 or -50)
         page:SetPoint("BOTTOMRIGHT", 0, 4)
         page:Hide()
         panel.pages[tab.key] = page
@@ -2272,9 +2298,29 @@ function GUI:CreateChoicePanel(parent, width, onSelect)
         for pageKey, page in pairs(self.pages) do page:SetShown(pageKey == key) end
     end
 
+    -- 同行布局只在标题行预留关闭图标的位置，正文保持完整宽度。
+    function panel:LayoutTitle()
+        if not (layout and layout.inlineTitle) then return end
+        local titleWidth = self.title:GetStringWidth()
+        self.title:ClearAllPoints()
+        -- 标题与页签共用垂直中心，大号加号不再受顶部字体高度影响。
+        self.title:SetPoint("LEFT", self.tabs.frame, "LEFT", -(titleWidth + 18), 0)
+        self.title:SetWidth(titleWidth)
+        self.tabs.frame:ClearAllPoints()
+        self.tabs.frame:SetPoint("TOPLEFT", titleWidth + 18, 0)
+        self.tabs.SetWidth(width - titleWidth - 18 - (layout.trailingSpace or 0))
+    end
+    -- 调整面板宽度并复用列表控件，保留滚动和输入状态。
+    function panel:SetPanelWidth(value)
+        self:SetWidth(value)
+        width = value
+        if self.lastOptions then self:SetOptions(self.lastOptions, false) end
+    end
     -- 刷新时复用列表控件；同一按钮栏内的内容刷新保留滚动位置。
     function panel:SetOptions(options, resetScroll)
+        self.lastOptions = options
         self.title:SetText(options.title)
+        self:LayoutTitle()
         self.empty:SetText(options.emptyText)
         local choices = options.choices
         local choiceWidth = (width - 14) / 2
@@ -2298,6 +2344,7 @@ function GUI:CreateChoicePanel(parent, width, onSelect)
                 end)
                 self.buttons[index] = button
             end
+            button:SetWidth(choiceWidth)
             button.choice = choice
             button:SetText(choice.text)
             button:ClearAllPoints()

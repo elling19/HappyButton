@@ -410,3 +410,6 @@ L["Built-in Tooltip Open Flyout"] = "Hover: Show other matching items"
 L["Built-in Tooltip Use Extra"] = "Left-click: Use this item and close the list"
 L["Drinking"] = "Drinking"
 L["Drink Mana Regen Tooltip"] = "Shows mana percentage, drinking status, and five-second-rule regeneration."
+
+-- 预览卡片固定标题。
+L["Preview"] = "Preview"

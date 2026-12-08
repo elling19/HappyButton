@@ -41,10 +41,10 @@ local TREE_NODE_H  = 32
 local TAB_HEIGHT   = 44
 local PADDING      = 14
 local INDENT       = 22
--- 预览按实际内容收缩，超过最大高度后改由内部滚动区域承载。
+-- 预览与添加区沿用展开前的高度范围，超出内容分别滚动。
+local PREVIEW_ADD_WIDTH = 300
 local PREVIEW_MIN_HEIGHT = 250
 local PREVIEW_MAX_HEIGHT = 280
-local PREVIEW_ADD_WIDTH = 300
 
 local DEFAULT_ICON = 134400 -- Interface\Icons\INV_Misc_QuestionMark
 
@@ -1110,7 +1110,8 @@ function CF:UpdatePreviewAddPanel(bar)
         panel:SetBar(bar)
     end
     panel:SetOptions({
-        title = L["Add to bar"]:format(bar.title or L["Button Bar"]),
+        -- 使用通用加号标示新增区域，避免标题挤占类型页签。
+        title = "+",
         choices = self:GetBuiltinAddOptions(bar),
         emptyText = L["No built-in types available"],
     }, resetScroll)
@@ -1158,6 +1159,8 @@ function CF:RenderPreviewGroup()
     local root = self.selectedNode.topEleConfig or self.selectedNode.eleConfig
     local bars = {root}
     local y = -4
+    -- 扣除两侧内边距和中间间隔后，预览与添加按钮区域等宽。
+    self.previewAddPanel:SetPanelWidth(math_max(1, (self.previewPanel:GetWidth() - 24) / 2))
     local available = math_max(100, self.previewScroll:GetWidth() - 24)
     for barIndex, bar in ipairs(bars) do
         local group = self.previewGroups[barIndex]
@@ -1428,6 +1431,10 @@ function CF:RenderPreviewGroup()
                 end
                 source.categoryLabel:SetText(kind)
                 -- 悬停类型行显示来源名称与当前结果详情；刷新时替换闭包，避免复用旧配置。
+                -- 类型文案与预览图标共用选择入口，修复只有悬停而不能打开设置的问题。
+                source.typeHover:SetScript("OnMouseUp", function(_, mouse)
+                    if mouse == "LeftButton" and not self.sortSource then self:SelectPreviewElement(slot.entry) end
+                end)
                 source.typeHover:SetScript("OnEnter", function(hovered)
                     if self.sortSource then return end
                     HighlightSource(slot.entry, true)
@@ -1479,6 +1486,16 @@ function CF:RenderPreviewGroup()
         PositionSlot(group.addAction, #slots)
         -- 空白画布和末尾槽位可接收外部拖入，已有图标只负责插入，不替换原配置。
         local function ReceiveDrop() self:ReceiveCursorContent(bar) end
+        -- 点击预览空白返回整栏设置；已有游标内容优先沿用添加逻辑。
+        local function SelectBar(_, mouse)
+            if mouse == "LeftButton" and not self.sortSource then
+                if not self:ReceiveCursorContent(bar) then self:SelectPreviewElement(bar) end
+            end
+        end
+        -- 预览卡片沿用展示方式卡片的固定背景与点击选择，不添加额外悬停提示。
+        for _, region in ipairs({group, group.canvas, self.previewScroll.content, self.previewScroll}) do
+            region:SetScript("OnMouseUp", SelectBar)
+        end
         group:EnableMouse(true)
         group:SetScript("OnReceiveDrag", ReceiveDrop)
         group.canvas:EnableMouse(true)
@@ -1488,7 +1505,7 @@ function CF:RenderPreviewGroup()
         self.previewScroll:EnableMouse(true)
         self.previewScroll:SetScript("OnReceiveDrag", ReceiveDrop)
         group.addAction:SetScript("OnReceiveDrag", ReceiveDrop)
-        group.addAction:SetScript("OnClick", function() self:ReceiveCursorContent(bar) end)
+        group.addAction:SetScript("OnClick", SelectBar)
         -- 外部游标复用排序的固定槽位和指数缓动，松手前仅移动预览而不写配置。
         local positions, snapshots = {}, {}
         for index, button in ipairs(group.buttons) do
@@ -1561,11 +1578,12 @@ function CF:RenderPreviewGroup()
         end)
         group.addAction:Show()
         group:SetHeight(24+ch)
+        -- 选中状态统一由预览卡片实线边框表示，不再绘制内部虚线。
         y = y-group:GetHeight()-12
     end
     local contentHeight = -y
     self.previewScroll.content:SetHeight(contentHeight)
-    -- 为预览标题预留高度，少量按钮时仍保证右侧新增列表可用。
+    -- 按预览内容在原紧凑高度范围内调整，不再提供展开状态。
     local previewHeight = math_min(PREVIEW_MAX_HEIGHT, math_max(PREVIEW_MIN_HEIGHT, contentHeight + 24))
     if self.previewPanel:GetHeight() ~= previewHeight then
         self.previewPanel:SetHeight(previewHeight)
@@ -1623,8 +1641,8 @@ function CF:CreateRightPanel(parent)
     headerTitle:SetTextColor(unpack(GUI.Colors.text))
     self.headerTitle = headerTitle
 
-    local closeBtn = GUI:CreateCloseButton(header, function() parent:Hide() end)
-    closeBtn:SetSize(28, 28)
+    local closeBtn = GUI:CreateCloseButton(header, function() parent:Hide() end, true)
+    closeBtn:SetSize(24, 24)
     closeBtn:SetPoint("TOPRIGHT", header, "TOPRIGHT", -16, -14)
     self.headerCloseButton = closeBtn
 
@@ -1632,9 +1650,15 @@ function CF:CreateRightPanel(parent)
     tabBar:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, 0)
     tabBar:SetPoint("TOPRIGHT", header, "BOTTOMRIGHT", 0, 0)
     tabBar:SetHeight(TAB_HEIGHT)
+    -- 设置页签保留独立背景，与下方设置内容保持原有层次。
     GUI:CreateSurface(tabBar, GUI.Colors.header)
     -- 选项卡容器必须保存给 BuildTabs 和导入页使用，移除装饰线不能移除该引用。
     self.tabBar = tabBar
+    -- 当前编辑对象与设置页签同行，以较大字号明确设置所属对象。
+    self.settingsSelectionName = GUI:CreateText(tabBar, "", GUI.Fonts.size_header)
+    self.settingsSelectionName:SetPoint("LEFT", tabBar, "LEFT", 16, 0)
+    self.settingsSelectionName:SetJustifyH("LEFT")
+    self.settingsSelectionName:SetWordWrap(false)
     -- 移除底部操作栏，窗口保留右上角关闭与 Esc，正文直接延伸至底部。
 
     -- 预览固定于正文上方，裁切独立画布，不使用安全动作按钮。
@@ -1642,9 +1666,7 @@ function CF:CreateRightPanel(parent)
     preview:SetHeight(PREVIEW_MIN_HEIGHT)
     preview:SetClipsChildren(true)
     preview:Hide()
-    GUI:CreateSurface(preview, GUI.Colors.rowOdd)
-    local caption = GUI:CreateText(preview, L["Live Preview"], GUI.Fonts.size_normal)
-    caption:SetPoint("TOPLEFT", preview, "TOPLEFT", 8, -8)
+    -- 外层容器保持透明，仅为左侧可点击预览画布提供背景。
     -- 预览与新增区并排，各自独立滚动，避免新增操作遮挡预览。
     local addPanel = GUI:CreateChoicePanel(preview, PREVIEW_ADD_WIDTH, function(key)
         -- 离开输入页后取消尚未完成的物品数据重试。
@@ -1655,28 +1677,50 @@ function CF:CreateRightPanel(parent)
         if key == "item" or key == "spell" then
             CF.previewAddPanel.inputs[key].editbox:SetFocus()
         end
-    end)
+    end, {inlineTitle=true, trailingSpace=24})
     addPanel:SetPoint("TOPRIGHT", preview, "TOPRIGHT", -8, -4)
     addPanel:SetPoint("BOTTOMRIGHT", preview, "BOTTOMRIGHT", -8, 4)
+    -- 新增区域使用大号加号，四个类型页签保持原字号。
+    addPanel.title:SetFont(GUI.Fonts.normal, 26, "")
     self.previewAddPanel = addPanel
     self:CreatePreviewAddForms(addPanel)
     local previewScroll = GUI:CreateScrollFrame(preview)
-    previewScroll:SetPoint("TOPLEFT", 0, -24)
+    previewScroll:SetPoint("TOPLEFT", 8, -30)
     previewScroll:SetPoint("BOTTOMRIGHT", addPanel, "BOTTOMLEFT", -8, 0)
+    -- 复用按钮栏展示方式的卡片外观，仅包围左侧预览窗口。
+    local previewCard = CreateFrame("Frame", nil, preview, "BackdropTemplate")
+    previewCard:SetPoint("TOPLEFT", preview, "TOPLEFT", 8, -4)
+    previewCard:SetPoint("BOTTOMRIGHT", previewScroll, "BOTTOMRIGHT", 0, 0)
+    previewCard:SetFrameLevel(previewScroll:GetFrameLevel())
+    previewScroll:SetFrameLevel(previewCard:GetFrameLevel() + 1)
+    GUI:StyleControl(previewCard)
+    -- 固定预览标题放在卡片内部，不注册点击行为。
+    local previewTitle = GUI:CreateText(previewCard, L["Preview"], GUI.Fonts.size_header)
+    previewTitle:SetPoint("TOPLEFT", 8, -5)
+    self.previewCard = previewCard
     self.previewPanel, self.previewScroll = preview, previewScroll
     self.previewButtons = {}
     local contentScroll = GUI:CreateScrollFrame(right)
     local function layoutContent()
         contentScroll:ClearAllPoints()
         preview:ClearAllPoints()
-        -- 预览固定在标题下、选项卡上方，切换选项卡时保持预览位置不变。
-        preview:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 12, -4)
-        preview:SetPoint("TOPRIGHT", header, "BOTTOMRIGHT", -12, -4)
+        -- 有预览时移除独立标题区；导入页仍保留原有标题和关闭入口。
+        local headerHeight = preview:IsShown() and 0 or HEADER_HEIGHT
+        header:SetShown(not preview:IsShown())
+        -- 关闭图标悬浮于右上角，不再挤占整列预览和表单宽度。
+        closeBtn:SetParent(right)
+        closeBtn:SetFrameLevel(preview:GetFrameLevel() + 20)
+        closeBtn:ClearAllPoints()
+        closeBtn:SetPoint("TOPRIGHT", right, "TOPRIGHT", -4, -2)
+        -- 预览导航取代标题区，直接贴近窗口顶部。
+        -- 方框自身还有 8 点内边距，总左边距与下方展示方式卡片的 PADDING + 4 一致。
+        preview:SetPoint("TOPLEFT", right, "TOPLEFT", PADDING + 4 - 8, -(headerHeight + 4))
+        preview:SetPoint("TOPRIGHT", right, "TOPRIGHT", -12, -(headerHeight + 4))
         tabBar:ClearAllPoints()
         local navigationAnchor = preview:IsShown() and preview or header
         -- 选项卡仍铺满右侧宽度，不继承预览区域的左右缩进。
-        tabBar:SetPoint("TOPLEFT", right, "TOPLEFT", 0, -(HEADER_HEIGHT + (preview:IsShown() and (preview:GetHeight() + 4) or 0)))
-        tabBar:SetPoint("TOPRIGHT", right, "TOPRIGHT", 0, -(HEADER_HEIGHT + (preview:IsShown() and (preview:GetHeight() + 4) or 0)))
+        tabBar:SetPoint("TOPLEFT", right, "TOPLEFT", 0, -(headerHeight + (preview:IsShown() and (preview:GetHeight() + 4) or 0)))
+        tabBar:SetPoint("TOPRIGHT", right, "TOPRIGHT", 0, -(headerHeight + (preview:IsShown() and (preview:GetHeight() + 4) or 0)))
         contentScroll:SetPoint("TOPLEFT", tabBar:IsShown() and tabBar or navigationAnchor, "BOTTOMLEFT", 0, -2)
         contentScroll:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -10, 10)
     end
@@ -1733,13 +1777,17 @@ function CF:BuildTabs(eleOrType)
     local barW = self.tabBar:GetWidth()
     if barW < 10 then barW = FRAME_WIDTH - LEFT_WIDTH - 2 end
 
+    self.settingsSelectionName:SetText(E:GetDisplayName(eleConfig))
+    local nameWidth = math_min(self.settingsSelectionName:GetStringWidth(), barW * 0.35)
+    self.settingsSelectionName:SetWidth(nameWidth)
+    local tabOffset = nameWidth + 32
     local tg = GUI:CreateTabGroup(self.tabBar, tabs, {
-        width = barW,
+        width = barW - tabOffset,
         height = TAB_HEIGHT,
         selected = self.selectedTabKey,
         onClick = function(key) CF:SelectTab(key) end,
     })
-    tg.frame:SetPoint("LEFT", self.tabBar, "LEFT", 0, 0)
+    tg.frame:SetPoint("LEFT", self.tabBar, "LEFT", tabOffset, 0)
     self._tabGroup = tg
     self.tabButtons = tg.buttons
     if self.LayoutRightPanel then self.LayoutRightPanel() end
@@ -1799,6 +1847,12 @@ function CF:RefreshPreview()
     self.previewPanel:SetShown(visible and true or false)
     if self.LayoutRightPanel then self.LayoutRightPanel() end
     if visible then
+        -- 卡片边框与当前选择同步，不依赖点击入口来源。
+        local node = self.selectedNode
+        local bar = node.topEleConfig or node.eleConfig
+        -- 与展示方式卡片一致：整栏选中高亮边框，子按钮选中恢复普通边框。
+        GUI:StyleControl(self.previewCard)
+        self.previewCard:SetBackdropBorderColor(unpack(node.eleConfig == bar and GUI.Colors.border_highlight or GUI.Colors.border))
         self:RenderPreviewGroup()
         self:UpdatePreviewAddPanel(self.selectedNode.topEleConfig or self.selectedNode.eleConfig)
     end
@@ -1832,8 +1886,10 @@ local function CreateSettingsRow(parent, xOff, yOff, width, height)
     settingsRowIndex = settingsRowIndex + 1
     local bg = parent:CreateTexture(nil, "BACKGROUND", nil, -5)
     bg:SetTexture("Interface\\Buttons\\WHITE8x8")
-    bg:SetPoint("TOPLEFT", parent, "TOPLEFT", xOff, yOff + 4)
-    bg:SetSize(width, height + 8)
+    -- 背景左侧与展示方式卡片对齐，右侧延伸至内容区边缘，与上方添加输入框保持一致。
+    local backgroundX = math_max(xOff, PADDING + 4)
+    bg:SetPoint("TOPLEFT", parent, "TOPLEFT", backgroundX, yOff + 4)
+    bg:SetSize(math_max(1, parent:GetWidth() - backgroundX), height + 8)
     bg:SetColorTexture(unpack(settingsRowIndex % 2 == 0 and GUI.Colors.rowEven or GUI.Colors.rowOdd))
 
 
@@ -1846,6 +1902,7 @@ local function LayoutWidget(widget, parent, yOff, xOff)
     -- 单项行占用完整内容宽度；是否双列由调用处显式选择 LayoutRow，避免窗口尺寸改变布局语义。
     if widget.LayoutAsRow then widget:LayoutAsRow(rowWidth - 16) end
     local height = math_max(32, widget:GetHeight())
+    -- 设置项恢复原有交替底色。
     CreateSettingsRow(parent, rowX, yOff, rowWidth, height)
     widget:SetPoint("TOPLEFT", parent, "TOPLEFT", rowX + 8, yOff)
     return yOff - height - 12
@@ -3089,6 +3146,7 @@ function CF:CreatePreviewAddForms(panel)
             end, function(message) ErrorText(key, message) end, function(element)
                 input:SetValue("")
                 CF:SelectPreviewElement(element)
+                input.editbox:SetFocus()
             end)
         end})
         input:SetPoint("TOPLEFT", 0, -24)
@@ -3129,6 +3187,7 @@ function CF:CreatePreviewAddForms(panel)
             title:SetValue("")
             macro:SetValue("")
             CF:SelectPreviewElement(element)
+            title.editbox:SetFocus()
         end,
     })
     macro:SetPoint("TOPLEFT", 0, -50)
@@ -3138,6 +3197,22 @@ function CF:CreatePreviewAddForms(panel)
     macroError:SetPoint("TOPLEFT", 0, -164)
     macroError:SetTextColor(1, 0.48, 0.34, 1)
     panel.errors.macro = macroError
+
+    -- 表单随新增面板变宽，复用原控件以保留草稿和输入焦点。
+    panel:HookScript("OnSizeChanged", function(self, width)
+        for key, input in pairs(self.inputs) do
+            input:SetWidth(width - 20)
+            if key == "macro" then
+                local box = input.editbox:GetParent():GetParent()
+                box:SetWidth(width - 20)
+                input.editbox:SetWidth(width - 38)
+            else
+                input.editbox:SetWidth(width - 20)
+            end
+        end
+        for _, text in pairs(self.errors) do text:SetWidth(width - 20) end
+        for _, form in pairs(self.formScrolls) do form.scroll:Refresh() end
+    end)
 
     function panel:SetBar(bar)
         for _, key in ipairs({"item", "spell"}) do
@@ -3332,7 +3407,10 @@ function CF:RenderBindkey(parent, eleConfig, contentW)
             CF:SelectTab(CF.selectedTabKey)
         end,
     })
-    local keyBtn = GUI:VGroup(parent, L["Bindkey"], keyWidget, L["Bindkey Help Content"])
+    -- 绑定和取消作为一组紧凑控件，复用行布局的右对齐参数。
+    local keyBtn = GUI:VGroup(parent, L["Bindkey"], keyWidget, L["Bindkey Help Content"], {
+        controlWidth = 278, controlAlign = "RIGHT",
+    })
 
     yOff = LayoutWidget(keyBtn, parent, yOff, PADDING + 10)
 
