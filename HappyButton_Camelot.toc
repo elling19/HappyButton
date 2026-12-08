@@ -21,6 +21,7 @@ Main.lua
 Src\Client.lua
 Src\Const.lua
 Src\Builtin\Builtin.lua
+Src\Builtin\PaladinAura.lua
 Src\Builtin\BuffFood.lua
 Src\Builtin\ExperienceFood.lua
 Src\Builtin\Food.lua
@@ -63,6 +64,7 @@ Src\Core.lua
 Src\Command.lua
 Src\UI\GUI.lua
 Src\UI\IconPicker.lua
+Src\UI\DisplayModePreview.lua
 Src\UI\ConfigFrame.lua
 HappyButton.lua
 Src\Config.lua

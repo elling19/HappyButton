@@ -27,6 +27,19 @@ function Effect:NewBorderGlowEffect(status)
     return effect
 end
 
+-- 创建像素边框动画效果。
+---@param status nil | boolean
+---@return EffectConfig
+function Effect:NewPixelGlowEffect(status)
+    ---@type EffectConfig
+    local effect = {
+        type = "pixelGlow",
+        attr = {},
+        status = status
+    }
+    return effect
+end
+
 
 -- 创建图标隐藏效果
 ---@param status nil | boolean

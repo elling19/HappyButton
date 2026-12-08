@@ -785,8 +785,14 @@ function GUI:CreateButton(parent, text, width, height)
             or btn.isHovered and GUI.Colors.button_hover
             or GUI.Colors.button
         GUI:StyleControl(btn, background)
-        btn:SetBackdropBorderColor(unpack(enabled and active and GUI.Colors.border_highlight or GUI.Colors.border))
+        -- 选中状态独立于悬停，鼠标离开和主题刷新后仍保留边框。
+        btn:SetBackdropBorderColor(unpack(enabled and (active or btn.isSelected) and GUI.Colors.border_highlight or GUI.Colors.border))
         label:SetTextColor(unpack(not enabled and GUI.Colors.disabled or active and GUI.Colors.accent or GUI.Colors.text))
+    end
+
+    function btn:SetSelected(selected)
+        self.isSelected = selected
+        refresh()
     end
 
     TrackStyledControl(btn, refresh)
@@ -1696,7 +1702,7 @@ end
 
 --- Create a multiline text input with optional label above
 ---@param parent Frame
----@param item { label:string|nil, width:number|nil, height:number|nil, get:fun():string|nil, set:fun(v:string)|nil, validate:fun(v:string):boolean|string|nil }
+---@param item { label:string|nil, width:number|nil, height:number|nil, get:fun():string|nil, set:fun(v:string)|nil, validate:fun(v:string):boolean|string|nil, confirmOnly:boolean|nil }
 ---@return Frame container
 function GUI:CreateMultiLineInput(parent, item)
     GUI:TrackPreviewChanges(item)
@@ -1754,13 +1760,27 @@ function GUI:CreateMultiLineInput(parent, item)
     -- Confirm button (inside box, bottom-right, shown on focus)
     local confirmBtn = GUI:CreateButton(box, OKAY, 60, 20)
     confirmBtn:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -4, 4)
-    confirmBtn:Hide()
+    if not item.confirmOnly then confirmBtn:Hide() end
 
     local function doConfirm()
-        eb:ClearFocus()
+        if item.confirmOnly then
+            local text = eb:GetText()
+            if item.validate and item.validate(text) ~= true then return end
+            eb:ClearFocus()
+            if item.set then item.set(text) end
+        else
+            eb:ClearFocus()
+        end
     end
 
-    confirmBtn:SetScript("OnClick", doConfirm)
+    if item.confirmOnly then
+        -- 鼠标按下时提交，避免输入框先失焦而丢失确认操作。
+        confirmBtn:SetScript("OnMouseDown", function(_, button)
+            if button == "LeftButton" then doConfirm() end
+        end)
+    else
+        confirmBtn:SetScript("OnClick", doConfirm)
+    end
 
     eb:HookScript("OnEditFocusGained", function()
         refreshMultiLineStyle()
@@ -1768,6 +1788,7 @@ function GUI:CreateMultiLineInput(parent, item)
     end)
     eb:HookScript("OnEditFocusLost", function(self)
         refreshMultiLineStyle()
+        if item.confirmOnly then return end
         confirmBtn:Hide()
         local text = self:GetText()
         if item.validate then
@@ -2203,6 +2224,95 @@ CloseActiveDropdown = function()
         _activeDropdownList:Hide()
         _activeDropdownList = nil
     end
+end
+
+-- 创建常驻页签面板，表单由调用方填充，内置选项保留独立滚动。
+function GUI:CreateChoicePanel(parent, width, onSelect)
+    local panel = CreateFrame("Frame", nil, parent)
+    panel:SetWidth(width)
+    panel:EnableMouse(true)
+
+    panel.title = GUI:CreateText(panel, "", GUI.Fonts.size_normal)
+    panel.title:SetPoint("TOPLEFT", 0, -2)
+    panel.title:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, -2)
+    panel.title:SetJustifyH("LEFT")
+    panel.title:SetWordWrap(false)
+
+    local tabs = {
+        {key="item", label=L["Item"]}, {key="spell", label=L["Spell"]},
+        {key="macro", label=L["Macro"]}, {key="builtin", label=L["Built-in"]},
+    }
+    panel.tabs = GUI:CreateTabGroup(panel, tabs, {width=width, height=26, onClick=function(key)
+        panel:SelectTab(key)
+        if onSelect then onSelect(key) end
+    end})
+    panel.tabs.frame:SetPoint("TOPLEFT", 0, -20)
+    panel.pages = {}
+    for _, tab in ipairs(tabs) do
+        local page = CreateFrame("Frame", nil, panel)
+        page:SetPoint("TOPLEFT", 0, -50)
+        page:SetPoint("BOTTOMRIGHT", 0, 4)
+        page:Hide()
+        panel.pages[tab.key] = page
+    end
+
+    panel.scroll = GUI:CreateScrollFrame(panel.pages.builtin)
+    panel.scroll:SetPoint("TOPLEFT", 0, 0)
+    panel.scroll:SetPoint("BOTTOMRIGHT", 0, 0)
+    panel.buttons = {}
+
+    panel.empty = GUI:CreateText(panel.scroll.content, "", GUI.Fonts.size_normal)
+    panel.empty:SetPoint("TOPLEFT", 4, -6)
+    panel.empty:SetTextColor(unpack(GUI.Colors.disabled))
+
+    -- 切换时仅显示对应页，不重建输入框或丢失未提交内容。
+    function panel:SelectTab(key)
+        self.selectedTab = key
+        self.tabs.Select(key)
+        for pageKey, page in pairs(self.pages) do page:SetShown(pageKey == key) end
+    end
+
+    -- 刷新时复用列表控件；同一按钮栏内的内容刷新保留滚动位置。
+    function panel:SetOptions(options, resetScroll)
+        self.title:SetText(options.title)
+        self.empty:SetText(options.emptyText)
+        local choices = options.choices
+        local choiceWidth = (width - 14) / 2
+        for index, choice in ipairs(choices) do
+            local button = self.buttons[index]
+            if not button then
+                button = GUI:CreateButton(self.scroll.content, "", choiceWidth, 26)
+                button:SetScript("OnClick", function(clicked)
+                    if clicked.choice and clicked.choice.func then clicked.choice.func() end
+                end)
+                button:SetScript("OnEnter", function(hovered)
+                    GameTooltip:SetOwner(hovered, "ANCHOR_RIGHT")
+                    GameTooltip:SetText(hovered.choice.text)
+                    GameTooltip:Show()
+                end)
+                button:SetScript("OnLeave", function(hovered)
+                    if GameTooltip:IsOwned(hovered) then GameTooltip:Hide() end
+                end)
+                button:SetScript("OnHide", function(hidden)
+                    if GameTooltip:IsOwned(hidden) then GameTooltip:Hide() end
+                end)
+                self.buttons[index] = button
+            end
+            button.choice = choice
+            button:SetText(choice.text)
+            button:ClearAllPoints()
+            button:SetPoint("TOPLEFT", (index - 1) % 2 * (choiceWidth + 6), -math_floor((index - 1) / 2) * 30)
+            button:Show()
+        end
+        for index = #choices + 1, #self.buttons do self.buttons[index]:Hide() end
+        self.empty:SetShown(#choices == 0)
+        self.scroll.content:SetHeight(math_max(1, math_floor((#choices + 1) / 2) * 30))
+        if resetScroll then self.scroll:ScrollToTop() end
+        self.scroll:Refresh()
+    end
+
+    panel:SelectTab("item")
+    return panel
 end
 
 function GUI:CreateDropdown(parent, item)

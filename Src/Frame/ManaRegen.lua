@@ -218,9 +218,12 @@ function ManaRegen:UpdateButton(btn, elapsed)
 
     local current, maximum = UnitPower("player", MANA_POWER_TYPE), UnitPowerMax("player", MANA_POWER_TYPE)
     local readableMana = IsReadable(current) and IsReadable(maximum)
-    local isFull = readableMana and maximum > 0 and current >= maximum
+    local isMissingMana = readableMana and maximum > 0 and current < maximum
     if readableMana and maximum > 0 then
-        overlay.percent:SetFormattedText("%.0f%%", current / maximum * 100)
+        local percent = current / maximum * 100
+        -- 未满法力时避免四舍五入成 100%，使显示与呼吸状态一致。
+        if isMissingMana then percent = math.min(percent, 99) end
+        overlay.percent:SetFormattedText("%.0f%%", percent)
     elseif UnitPowerPercent and CurveConstants and CurveConstants.ScaleTo100 then
         -- SetFormattedText 可直接接收客户端曲线结果，不在 Lua 中比较秘密值。
         overlay.percent:SetFormattedText("%.0f%%", UnitPowerPercent(
@@ -272,7 +275,8 @@ function ManaRegen:UpdateButton(btn, elapsed)
     else
         overlay.centerTextMode = nil
         overlay.countdown:SetText("")
-        if isFull then
+        -- 秘密值无法确认是否缺少法力，暂停呼吸以免满法力时误提示。
+        if not isMissingMana then
             btn.Icon:SetScale(1)
             self:ResetBreathCrop(btn)
             overlay.iconMask:SetAlpha(1)

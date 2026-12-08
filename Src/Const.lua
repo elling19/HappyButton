@@ -164,13 +164,21 @@ const.GrowthOptions = {
     [const.GROWTH.RIGHTBOTTOM] = L["RIGHTBOTTOM"],
 }
 
--- 内置类型 flyout 固定方向；配置中的 nil 表示根据屏幕位置自动判断。
+-- 内置类型 flyout 支持独立自动和四个固定方向。
 ---@enum BuiltinFlyoutDirection
 const.BUILTIN_FLYOUT_DIRECTION = {
+    AUTO = "AUTO",
     UP = "UP",
     DOWN = "DOWN",
     LEFT = "LEFT",
     RIGHT = "RIGHT",
+}
+
+-- 按钮栏展示方式互斥；未设置时为正常展示。
+const.BAR_VISIBILITY_MODE = {
+    NORMAL = "NORMAL",
+    HOVER = "HOVER",
+    FLYOUT = "FLYOUT",
 }
 
 

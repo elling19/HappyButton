@@ -8,9 +8,14 @@ const:RegisterBuiltinDefinition({
     id = "buffFood",
     label = "Buff Foods",
     flavors = const:GetAllBuiltinFlavors(),
+    settings = {
+        { key = "onlyShowWhenBuffMissing", type = "boolean", default = true,
+            label = "Show when food buff is missing or expiring", help = "Food buff visibility help" },
+    },
     events = {
         BAG_UPDATE = {}, BAG_UPDATE_DELAYED = {}, GET_ITEM_INFO_RECEIVED = {},
-        ITEM_DATA_LOAD_RESULT = {}, PLAYER_ENTERING_WORLD = {},
+        ITEM_DATA_LOAD_RESULT = {}, PLAYER_ENTERING_WORLD = {}, UNIT_AURA = {{"player"}},
+        PLAYER_REGEN_ENABLED = {},
     },
     itemRanksByFlavor = {
         [Client.FLAVOR.RETAIL] = {},

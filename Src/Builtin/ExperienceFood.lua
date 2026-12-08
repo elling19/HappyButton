@@ -8,9 +8,20 @@ const:RegisterBuiltinDefinition({
     id = "experienceFood",
     label = "Experience Foods",
     flavors = {[Client.FLAVOR.FOREVER] = true},
+    settings = {
+        { key = "onlyShowWhenBuffMissing", type = "boolean", default = true,
+            label = "Show when food buff is missing or expiring", help = "Food buff visibility help" },
+    },
+    -- 升级事件携带的新等级可能早于 UnitLevel 更新。
+    loadCondition = function(event, eventArgs)
+        local level = event == "PLAYER_LEVEL_UP" and eventArgs[1] or UnitLevel("player")
+        return level < GameRulesUtil.GetEffectiveMaxLevelForPlayer()
+    end,
+    loadCondEvents = {PLAYER_LEVEL_UP = {}},
     events = {
         BAG_UPDATE = {}, BAG_UPDATE_DELAYED = {}, GET_ITEM_INFO_RECEIVED = {},
-        ITEM_DATA_LOAD_RESULT = {}, PLAYER_ENTERING_WORLD = {},
+        ITEM_DATA_LOAD_RESULT = {}, PLAYER_ENTERING_WORLD = {}, UNIT_AURA = {{"player"}},
+        PLAYER_REGEN_ENABLED = {},
     },
     itemRanksByFlavor = {
         [Client.FLAVOR.FOREVER] = {

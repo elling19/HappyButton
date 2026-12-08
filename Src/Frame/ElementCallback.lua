@@ -36,18 +36,190 @@ local ECB = addon:NewModule("ElementCallback")
 ---@field borderColor RGBAColor | nil
 ---@field isLearned boolean | nil 是否学习或者拥有
 ---@field isUsable boolean | nil 是否可以使用
----@field isOutOfRange boolean | nil 是否超出范围（有目标且超出施法范围）
+---@field isOutOfRange boolean | nil 物品、装备或玩具是否超出范围
 ---@field isCooldown boolean | nil 是否冷却中
 ---@field count number | nil 物品堆叠数量|技能充能次数
 ---@field item ItemAttr | nil
 ---@field itemCooldown CooldownInfo | DurationObject | nil
+---@field foodAuraState string | nil
+---@field foodAuraCooldown CooldownInfo | nil
 ---@field macro string | nil
 ---@field effects EffectConfig[] | nil
 ---@field displayRule DisplayRuleConfig | nil 当前命中物品的展示规则（用于覆盖父级规则）
 ---@field isHideBtn boolean | nil  是否隐藏按钮
 ---@field isBuiltinPlaceholder boolean | nil 内置列表无匹配内容时的占位结果
+---@field isFoodBuffMissing boolean | nil 食物内置类型当前没有食物增益
 ---@field leftClickCallback function | nil
 local CbResult = {}
+
+local FOOD_BUFF_SPELL_ID = 19705 -- Well Fed 本地化名称
+local FOOD_EATING_SPELL_ID = 1127 -- 无限服“进食”光环
+local FOOD_BUFF_SPELL_IDS = {
+    [1249521] = true, -- 无限服“进食充分”食物增益
+    [18192] = true, -- 烤鱿鱼：敏捷增益
+    [18194] = true, -- 夜鳞鱼汤：法力回复增益
+    [22730] = true, -- Runn Tum Tuber Surprise：智力增益
+    [25661] = true, -- Dirge's Chops：耐力增益
+    [18125] = true, -- Blessed Sunfruit：力量增益
+    [18141] = true, -- Blessed Sunfruit Juice：精神增益
+}
+local FOOD_BUILTIN_IDS = {
+    experienceFood = true,
+    buffFood = true,
+}
+local FOOD_BUFF_WARNING_SECONDS = 30
+local foodAuraCache = { expiresAt = 0 }
+local foodBuffTimer, foodBuffTimerExpiration
+
+-- 在玩家光环事件到达后强制重读，避免短期缓存吞掉进食或增益状态切换。
+function ECB:InvalidateFoodAuraCache()
+    foodAuraCache.expiresAt = 0
+    if foodBuffTimer then
+        foodBuffTimer:Cancel()
+        foodBuffTimer, foodBuffTimerExpiration = nil, nil
+    end
+end
+
+-- 检查光环字段是否可安全读取，避免受限环境下比较秘密值。
+local function IsReadableAuraValue(value)
+    return not (issecretvalue and issecretvalue(value))
+end
+
+-- 按客户端本地化的 Well Fed 名称及进食光环 Spell ID 读取玩家当前食物状态。
+local function ReadFoodAuraState()
+    if InCombatLockdown() then
+        return foodAuraCache.state, foodAuraCache.aura
+    end
+    local now = GetTime()
+    if now < foodAuraCache.expiresAt then
+        return foodAuraCache.state, foodAuraCache.aura
+    end
+
+    local spellInfo = Api.GetSpellInfo(FOOD_BUFF_SPELL_ID)
+    local foodBuffName = spellInfo and spellInfo.name
+
+    local eatingAura
+    local hasUnreadableName = false
+    for index = 1, 80 do
+        local aura
+        if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+            local success
+            success, aura = pcall(C_UnitAuras.GetAuraDataByIndex, "player", index, "HELPFUL")
+            if not success then
+                foodAuraCache.state, foodAuraCache.aura = nil, nil
+                foodAuraCache.expiresAt = now + 0.1
+                return nil
+            end
+        elseif C_UnitAuras and C_UnitAuras.GetBuffDataByIndex then
+            local success
+            success, aura = pcall(C_UnitAuras.GetBuffDataByIndex, "player", index)
+            if not success then
+                foodAuraCache.state, foodAuraCache.aura = nil, nil
+                foodAuraCache.expiresAt = now + 0.1
+                return nil
+            end
+        elseif UnitBuff then
+            local success, name, icon, _, _, duration, expirationTime, _, _, _, spellId =
+                pcall(UnitBuff, "player", index)
+            if not success then
+                foodAuraCache.state, foodAuraCache.aura = nil, nil
+                foodAuraCache.expiresAt = now + 0.1
+                return nil
+            end
+            if not name then break end
+            aura = {
+                name = name,
+                icon = icon,
+                duration = duration,
+                expirationTime = expirationTime,
+                spellId = spellId,
+            }
+        else
+            foodAuraCache.state, foodAuraCache.aura = nil, nil
+            foodAuraCache.expiresAt = now + 0.1
+            return nil
+        end
+
+        if not aura then break end
+        if not IsReadableAuraValue(aura) then
+            hasUnreadableName = true
+            break
+        end
+        local name, spellId = aura.name, aura.spellId
+        if not IsReadableAuraValue(name) or name == nil then
+            hasUnreadableName = true
+        elseif foodBuffName and name == foodBuffName then
+            foodAuraCache.state, foodAuraCache.aura = "buff", aura
+            foodAuraCache.expiresAt = now + 0.1
+            return "buff", aura
+        end
+        if IsReadableAuraValue(spellId) and FOOD_BUFF_SPELL_IDS[spellId] then
+            foodAuraCache.state, foodAuraCache.aura = "buff", aura
+            foodAuraCache.expiresAt = now + 0.1
+            return "buff", aura
+        end
+        if IsReadableAuraValue(spellId) and spellId == FOOD_EATING_SPELL_ID then
+            eatingAura = aura
+        end
+    end
+
+    local state, aura
+    if hasUnreadableName then
+        state = nil
+    elseif eatingAura then
+        state, aura = "eating", eatingAura
+    else
+        state = "missing"
+    end
+    foodAuraCache.state, foodAuraCache.aura = state, aura
+    foodAuraCache.expiresAt = now + 0.1
+    return state, aura
+end
+
+-- 将食物增益或进食剩余时间转换为按钮冷却层可显示的倒计时。
+local function GetFoodAuraCooldown(aura)
+    if not aura then return nil end
+    local duration, expirationTime = aura.duration, aura.expirationTime
+    local now = GetTime()
+    if not IsReadableAuraValue(expirationTime) or type(expirationTime) ~= "number"
+        or expirationTime <= now then
+        return nil
+    end
+    if not IsReadableAuraValue(duration) or type(duration) ~= "number" or duration <= 0 then
+        duration = expirationTime - now
+        return {startTime = now, duration = duration, enable = true, isEnabled = true, modRate = 1}
+    end
+    return {
+        startTime = expirationTime - duration,
+        duration = duration,
+        enable = true,
+        isEnabled = true,
+        modRate = 1,
+    }
+end
+
+-- 增益剩余时间不少于 30 秒时隐藏，并在跨过阈值后主动刷新。
+local function ShouldHideFoodBuff(aura)
+    local expirationTime = aura.expirationTime
+    if not IsReadableAuraValue(expirationTime) then return false end
+    -- 无到期时间或到期时间为 0 表示永久光环。
+    if expirationTime == nil or expirationTime == 0 then return true end
+    if type(expirationTime) ~= "number" then return false end
+    local remaining = expirationTime - GetTime()
+    if remaining < FOOD_BUFF_WARNING_SECONDS then return false end
+    if foodBuffTimerExpiration ~= expirationTime then
+        if foodBuffTimer then foodBuffTimer:Cancel() end
+        foodBuffTimerExpiration = expirationTime
+        foodBuffTimer = C_Timer.NewTimer(remaining - FOOD_BUFF_WARNING_SECONDS + 0.01, function()
+            foodBuffTimer, foodBuffTimerExpiration = nil, nil
+            if not InCombatLockdown() then
+                ECB:InvalidateFoodAuraCache()
+                addon:GetModule("HbFrame"):UpdateAllEframes("UNIT_AURA", { "player" })
+            end
+        end)
+    end
+    return true
+end
 
 
 -- 随机选择callback
@@ -293,12 +465,25 @@ end
 ---@param element BuiltinConfig
 ---@param lastCbResults CbResult[]
 ---@return CbResult[]
-function ECB.CallbackOfBuiltinMode(element, lastCbResults)
+function ECB.CallbackOfBuiltinMode(element, lastCbResults, event, eventArgs)
     -- 内置列表直接按物品分类扫描背包，不编译或执行用户脚本。
     local builtinId = element.extraAttr and element.extraAttr.builtinId
     if const:IsBuiltinSupported(builtinId) then
         local results, seen = {}, {}
         local definition = const.BuiltinDefinitionsById[builtinId]
+        if definition.getResults then
+            return definition.getResults(element, lastCbResults, event, eventArgs)
+        end
+        local foodState, foodAura
+        if FOOD_BUILTIN_IDS[builtinId] then
+            foodState, foodAura = ReadFoodAuraState()
+            local settings = element.extraAttr.settings
+            -- 进食、增益即将过期或状态不可读取时显示；战斗中保留现有按钮。
+            if (not settings or settings.onlyShowWhenBuffMissing ~= false)
+                and foodState == "buff" and not InCombatLockdown() and ShouldHideFoodBuff(foodAura) then
+                return results
+            end
+        end
         local subclass = definition.subclassId
             or (definition.subclassKey and Enum.ItemConsumableSubclass[definition.subclassKey])
         local itemRanks = const:GetBuiltinItemRanks(definition)
@@ -327,6 +512,30 @@ function ECB.CallbackOfBuiltinMode(element, lastCbResults)
                     elseif not name then
                         -- 中文注释：请求未缓存信息，收到物品信息事件后重新生成列表。
                         C_Item.RequestLoadItemDataByID(id)
+                    end
+                end
+            end
+        end
+        if FOOD_BUILTIN_IDS[builtinId] then
+            local aura = foodAura
+            for _, result in ipairs(results) do
+                if result.item then
+                    if foodState == "missing" then
+                        result.foodAuraState = foodState
+                        result.isFoodBuffMissing = true
+                    elseif foodState == "eating" then
+                        result.foodAuraState = foodState
+                        local icon
+                        if IsReadableAuraValue(aura.icon) then icon = aura.icon end
+                        if icon == nil then
+                            local spellInfo = Api.GetSpellInfo(FOOD_EATING_SPELL_ID)
+                            icon = spellInfo and spellInfo.iconID
+                        end
+                        result.icon = icon
+                        result.foodAuraCooldown = GetFoodAuraCooldown(aura)
+                    elseif foodState == "buff" then
+                        result.foodAuraState = foodState
+                        result.foodAuraCooldown = GetFoodAuraCooldown(aura)
                     end
                 end
             end
@@ -390,14 +599,15 @@ function ECB:UpdateSelfTrigger(cbResult, event, eventArgs)
             -- 统一先更新数量，避免在“未拥有”分支提前 return 时 count 仍为 nil。
             -- 这样 reload/打开设置/事件刷新看到的数量表现保持一致（无库存时稳定为 0）。
             cbResult.count = Api.GetItemCount(cbResult.item.id, false)
-            if cbResult.isLearned == nil or U.Table.IsInArray({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED" }, event) then
+            -- 战斗中隐藏的按钮没有自身更新，脱战时须重查拥有和可用状态以恢复按钮。
+            if cbResult.isLearned == nil or U.Table.IsInArray({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_REGEN_ENABLED" }, event) then
                 cbResult.isLearned = Item:IsLearned(cbResult.item.id, cbResult.item.type)
                 -- 如果物品没有学会，则默认不会对可用性和冷却进行判断以减少API调用
                 if cbResult.isLearned == false then
                     return
                 end
             end
-            if cbResult.isUsable == nil or U.Table.IsInArray({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE", "BAG_UPDATE_DELAYED", "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_EQUIPMENT_CHANGED" }, event) then
+            if cbResult.isUsable == nil or U.Table.IsInArray({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE", "BAG_UPDATE_DELAYED", "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_REGEN_ENABLED" }, event) then
                 cbResult.isUsable = Item:IsUsable(cbResult.item.id, cbResult.item.type)
             end
             if cbResult.isOutOfRange == nil or U.Table.IsInArray({ "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", }, event) then
@@ -410,6 +620,8 @@ function ECB:UpdateSelfTrigger(cbResult, event, eventArgs)
         end
         -- 技能
         if const.ITEM_TYPE.SPELL == cbResult.item.type then
+            -- 宏从物品切换为技能时清除旧的物品超距状态。
+            cbResult.isOutOfRange = nil
             if cbResult.isLearned == nil or U.Table.IsInArray({ "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED" }, event) then
                 cbResult.isLearned = Item:IsLearned(cbResult.item.id, cbResult.item.type)
                 if cbResult.isLearned == false then
@@ -419,9 +631,6 @@ function ECB:UpdateSelfTrigger(cbResult, event, eventArgs)
             -- SPELL_UPDATE_USABLE 是统一的技能可用性事件，覆盖移动/引导/战斗/资源等所有变化场景
             if cbResult.isUsable == nil or U.Table.IsInArray({ "PLAYER_ENTERING_WORLD", "UNIT_SPELLCAST_SUCCEEDED", "SPELL_UPDATE_USABLE", "PLAYER_REGEN_ENABLED" }, event) then
                 cbResult.isUsable = Item:IsUsable(cbResult.item.id, cbResult.item.type)
-            end
-            if cbResult.isOutOfRange == nil or U.Table.IsInArray({ "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", }, event) then
-                cbResult.isOutOfRange = Item:IsOutOfRange(cbResult.item.id, cbResult.item.type)
             end
             if cbResult.isCooldown == nil or U.Table.IsInArray({ "PLAYER_ENTERING_WORLD", "UNIT_SPELLCAST_SUCCEEDED", "MODIFIER_STATE_CHANGED", "HB_GCD_UPDATE", "SPELL_UPDATE_COOLDOWN" }, event) then
                 local newCooldown = Item:GetCooldown(cbResult.item)
@@ -510,10 +719,22 @@ end
 ---@param eleConfig ElementConfig
 ---@param cbResult CbResult
 ---@param rootConfig ElementConfig | nil
-function ECB:UseTrigger(eleConfig, cbResult, rootConfig)
+---@param event EventString | nil 当前事件，用于在进出战斗边界准确判断战斗状态
+function ECB:UseTrigger(eleConfig, cbResult, rootConfig, event)
     local effects = {} ---@type EffectConfig[]
     if cbResult == nil then
         return effects
+    end
+
+    -- 子按钮战斗加载条件：仅当按钮栏自身未设置战斗条件时生效，按钮栏已设置则忽略按钮自身设置。
+    -- 战斗中无法创建/移除安全按钮，因此用“不可见”表示不加载，而不是移除按钮。
+    cbResult.isCombatHidden = nil
+    local combatCond = eleConfig.loadCond and eleConfig.loadCond.CombatCond
+    if combatCond ~= nil and rootConfig and rootConfig ~= eleConfig
+        and rootConfig.type == const.ELEMENT_TYPE.BAR
+        and not (rootConfig.loadCond and rootConfig.loadCond.CombatCond ~= nil) then
+        local inCombat = event == "PLAYER_REGEN_DISABLED" or (event ~= "PLAYER_REGEN_ENABLED" and InCombatLockdown())
+        cbResult.isCombatHidden = (inCombat ~= combatCond)
     end
 
     local rootRule = {}
@@ -521,21 +742,16 @@ function ECB:UseTrigger(eleConfig, cbResult, rootConfig)
         rootRule = rootConfig.displayRule or {}
     end
     local parentRule = eleConfig.displayRule or {}
+    local inherited = eleConfig.displayRuleInherit or {}
     local itemRule = cbResult.displayRule or {}
-    local unlearnedRule = itemRule.unlearned
-    if unlearnedRule == nil then
-        unlearnedRule = parentRule.unlearned
+    -- 每条规则独立继承；none 显式覆盖上级并保留其他规则的判断。
+    local function ResolveRule(key)
+        if itemRule ~= parentRule and itemRule[key] ~= nil then return itemRule[key] end
+        if not inherited[key] and parentRule[key] ~= nil then return parentRule[key] end
+        return rootRule[key]
     end
-    if unlearnedRule == nil then
-        unlearnedRule = rootRule.unlearned
-    end
-    local unusableRule = itemRule.unusable
-    if unusableRule == nil then
-        unusableRule = parentRule.unusable
-    end
-    if unusableRule == nil then
-        unusableRule = rootRule.unusable
-    end
+    local unlearnedRule = ResolveRule("unlearned")
+    local unusableRule = ResolveRule("unusable")
 
     local function AppendDisplayEffect(rule)
         if rule == "hide" then
@@ -546,9 +762,9 @@ function ECB:UseTrigger(eleConfig, cbResult, rootConfig)
     end
 
     -- 规则优先级：未拥有优先于不可用
-    if cbResult.isLearned == false and unlearnedRule ~= nil then
+    if cbResult.isLearned == false and unlearnedRule ~= nil and unlearnedRule ~= "none" then
         AppendDisplayEffect(unlearnedRule)
-    elseif cbResult.isUsable == false and unusableRule ~= nil then
+    elseif cbResult.isUsable == false and unusableRule ~= nil and unusableRule ~= "none" then
         AppendDisplayEffect(unusableRule)
     end
     -- 超距加红色效果（默认行为，无需配置）
@@ -556,6 +772,9 @@ function ECB:UseTrigger(eleConfig, cbResult, rootConfig)
         table.insert(effects, Effect:NewBtnVertexColorEffect(true))
     else
         table.insert(effects, Effect:NewBtnVertexColorEffect(false))
+    end
+    if cbResult.isFoodBuffMissing then
+        table.insert(effects, Effect:NewPixelGlowEffect(true))
     end
     cbResult.effects = effects
     return effects

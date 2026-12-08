@@ -283,6 +283,7 @@ L["Evoker"] = true
 
 -- 按键绑定设置
 L["Bindkey Settings"] = true
+L["Key Binding"] = true
 L["Bindkey"] = true
 L["Bind For Account"] = true
 L["Bind For Current Character"] = true
@@ -294,6 +295,9 @@ L["Macro Error"] = true
 L["Macro Error: Invalid equipment slot: %s"] = true
 L["Macro Error: Can not find this identifier: %s"] = true
 L["Add Button"] = true
+L["Add to bar"] = "Add to: %s"
+L["No built-in types available"] = "No built-in types available"
+L["Enter macro content."] = "Enter macro content."
 L["Spell name or spell id"] = true
 
 -- 配置即时预览
@@ -327,10 +331,20 @@ L["Button Bar Icon Help"] = "Click to select; double-click to choose the icon. D
 L["Button Bar Title Help"] = "Click to select; double-click to edit the title. Drag to reorder, or right-click to manage the button bar."
 L["Button Bar Load Help"] = "Click to enable or disable this button bar."
 
-L["Preview Interaction Help"] = "Click an icon to edit, hover for its name, and drag to reorder or move to another bar in the left list. Right-click to manage or delete, use the final plus to add, and scroll to view more entries. Preview does not execute actions; dynamic values are examples."
+L["Preview Interaction Help"] = "Click an icon to edit, hover for its name, and drag to reorder or move to another bar in the left list. Right-click to manage or delete, use the add area on the right, and scroll to view more entries. You can also drag items or spells into the preview. Preview does not execute actions; dynamic values are examples."
 
 -- 内置物品列表分类。
 L["Built-in"] = "Built-in"
+L["Paladin Auras"] = "Paladin Auras"
+L["Default Aura"] = "Default Aura"
+L["Default Aura Help"] = "The main button toggles this aura. If unavailable, the first available aura is used."
+L["First Available Aura"] = "First available aura"
+L["Paladin Aura Tooltip Primary"] = "Left-click: Toggle the default aura"
+L["Paladin Aura Tooltip Extra"] = "Left-click: Toggle this aura and close the list"
+L["Paladin Aura Tooltip Flyout"] = "Hover: Show available auras"
+L["Paladin Aura Spell Load Failed"] = "Failed to load paladin aura spell %s."
+L["Show when food buff is missing or expiring"] = "Show when food buff is missing or expiring"
+L["Food buff visibility help"] = "Shows this button when the food buff is missing or has less than 30 seconds remaining. It remains visible while eating or when the buff state cannot be read. Changes during combat apply after combat."
 L["Buff Foods"] = "Buff Foods"
 L["Experience Foods"] = "Experience Foods"
 L["Foods"] = "Foods"
@@ -350,12 +364,35 @@ L["Potions"] = "Potions"
 -- 图标覆盖文字的位置设置。
 L["Shortcut Text Position"] = "Shortcut Text Position"
 L["Count / Charges Position"] = "Count / Charges Position"
-L["Horizontal Offset"] = "Horizontal Offset"
-L["Vertical Offset"] = "Vertical Offset"
 
 -- 按内容、外观和显示规则划分配置页。
 L["Appearance"] = "Appearance"
 L["Display Rules"] = "Display Rules"
+L["Rules"] = "Rules"
+L["Button Settings"] = "Button Settings"
+L["Buttons"] = "Buttons"
+L["Bar Display Mode"] = "Display Mode"
+L["Normal Display"] = "Always Visible"
+L["Hover Display"] = "Show on Hover"
+L["Flyout Display"] = "Flyout"
+L["Follow Button Bar"] = "Follow Bar"
+L["Custom"] = "Custom"
+L["No Action"] = "No Action"
+L["Action"] = "Action"
+L["Quality Border"] = "Quality Border"
+L["Direction"] = "Direction"
+L["Class Settings"] = "Class Settings"
+L["All Classes"] = "All Classes"
+L["No Limit"] = "No Limit"
+L["Specified Classes"] = "Specified Classes"
+L["Button Combat Condition Locked"] = "The button bar already has a combat load condition, so button-level settings do not apply."
+L["Config Opens After Combat"] = "You are in combat. The settings window will open after combat."
+L["Shortcut Text Settings"] = "Shortcut Text Settings"
+L["Count / Charges Text Settings"] = "Count / Charges Text Settings"
+L["Show Shortcut Text"] = "Show Shortcut Text"
+L["Button Enable Help"] = "Turn this button on or off. Disabled buttons are not loaded."
+L["Show Count / Charges Text"] = "Show Count / Charges Text"
+L["Shown"] = "Shown"
 
 -- 中文注释：来源分组换行后的续接标记。
 L["Preview Continued"] = " (continued)"

@@ -19,6 +19,21 @@ local Item = addon:GetModule("Item")
 ---@class Trigger: AceModule
 local Trigger = addon:GetModule("Trigger")
 
+-- 各文字设置可独立继承，旧配置继续遵循原有整体继承开关。
+function E:UseRootTextSettings(config, key)
+    if config.textInherit and config.textInherit[key] ~= nil then
+        return config.textInherit[key]
+    end
+    return config.isUseRootTexts ~= false
+end
+
+-- 快捷键文字是否显示：沿用继承设置，未配置时默认显示。
+function E:IsKeybindTextShown(config, rootConfig)
+    local source = E:UseRootTextSettings(config, "keybind") and rootConfig or config
+    local settings = source and source.overlayText and source.overlayText.keybind
+    return not (settings and settings.show == false)
+end
+
 -- 物品和技能始终按内容ID查询本地名称，其他元素允许自定义标题。
 function E:GetDisplayName(config)
     local L = LibStub("AceLocale-3.0"):GetLocale(addonName)
@@ -28,7 +43,7 @@ function E:GetDisplayName(config)
     if attr.builtinId then
         local keys = {buffFood="Buff Foods", experienceFood="Experience Foods", food="Foods", drink="Drinks", foodAndDrink="Food & Drink", healthstone="Healthstones",
             bandage="Bandages", scroll="Scrolls", potion="Potions", healingPotion="Healing Potions",
-            manaPotion="Mana Potions", flask="Flasks"}
+            manaPotion="Mana Potions", flask="Flasks", paladinAura="Paladin Auras"}
         return keys[attr.builtinId] and L[keys[attr.builtinId]] or tostring(attr.builtinId)
     end
     if config.type == const.ELEMENT_TYPE.ITEM and attr.id then
@@ -57,7 +72,6 @@ function E:New(title, type)
     ---@type ElementConfig
     local config = {
         id = U.String.GenerateID(),
-        isDisplayMouseEnter = false,
         -- 物品元素（含技能）不保存标题，名称由自身ID决定。
         title = type ~= const.ELEMENT_TYPE.ITEM and title or nil,
         type = type,
@@ -211,8 +225,6 @@ function E:GetItemAttrEvents(itemAttr)
         events["SPELL_UPDATE_CHARGES"] = {}
         events[const.EVENT.HB_GCD_UPDATE] = {}
         events["HB_ITEM_COOLDOWN_CHNAGED"] = {}
-        -- PLAYER_TARGET_CHANGED 切换目标时立即更新超距
-        events["PLAYER_TARGET_CHANGED"] = {}
         return events
     end
     if itemAttr.type == const.ITEM_TYPE.MOUNT then
@@ -345,6 +357,10 @@ function E:GetEvents(config, rootConfig)
         if definition and definition.events then
             E:MergeEvents(events, definition.events)
         end
+        -- 内置加载条件事件也必须驱动按钮栏刷新。
+        if definition and definition.loadCondEvents then
+            E:MergeEvents(events, definition.loadCondEvents)
+        end
     end
     if config.triggers and #config.triggers > 0 then
         for _, trigger in ipairs(config.triggers) do
@@ -374,6 +390,13 @@ function E:GetLoadCondEvents(config)
         [const.EVENT.HB_UPDATE_CONFIG] = {},  -- 自定义事件
         ["PLAYER_ENTERING_WORLD"] = {},  -- 读蓝条
     }
+    if config.type == const.ELEMENT_TYPE.BUILTIN then
+        -- 由内置类型声明何时重新判断自身的加载条件。
+        local definition = config.extraAttr and const.BuiltinDefinitionsById[config.extraAttr.builtinId]
+        if definition and definition.loadCondEvents then
+            E:MergeEvents(events, definition.loadCondEvents)
+        end
+    end
     if config.loadCond == nil then
         return events
     end

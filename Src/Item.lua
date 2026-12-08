@@ -113,7 +113,7 @@ function Item:IsUsable(itemID, itemType)
     return false
 end
 
--- 判断技能/物品是否超出范围（需要有目标）
+-- 判断物品、装备或玩具是否超出范围（需要有目标）
 -- 返回 true 表示超出范围，false 表示在范围内或无范围限制或无目标
 ---@param itemID number
 ---@param itemType ItemType
@@ -123,7 +123,7 @@ function Item:IsOutOfRange(itemID, itemType)
     if not UnitExists("target") then
         return false
     end
-    if itemType == const.ITEM_TYPE.SPELL or itemType == const.ITEM_TYPE.TOY then
+    if itemType == const.ITEM_TYPE.TOY then
         -- C_Spell.IsSpellInRange 返回 true=在范围内，false=超出范围，nil=无范围限制
         local inRange = C_Spell.IsSpellInRange(itemID, "target")
         if inRange == false then

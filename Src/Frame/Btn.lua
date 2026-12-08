@@ -332,6 +332,12 @@ function Btn:UpdateBySelf(event, eventArgs)
     if self.CbInfo.e[event] == nil or not E:CompareEventParam(self.CbInfo.e[event], eventArgs) then
         return
     end
+    -- 战斗中只刷新主按钮显示，不更改预先配置的安全施法动作。
+    local attr = self.CbInfo.p.extraAttr
+    local definition = attr and const.BuiltinDefinitionsById[attr.builtinId]
+    if definition and definition.refreshPrimary and not self.IsBuiltinFlyoutExtra then
+        definition.refreshPrimary(self.CbResult)
+    end
     -- SPELL_UPDATE_USABLE 是全局广播，没有携带具体技能 ID
     -- 先检查本按钮绑定的技能可用性是否实际发生变化，未变化则跳过完整渲染，避免无效开销
     if event == "SPELL_UPDATE_USABLE" then
@@ -349,7 +355,7 @@ function Btn:UpdateBySelf(event, eventArgs)
         self.CbResult.item = ECB.UpdateMacroItemInfo(self.CbInfo.p)
     end
     ECB:UpdateSelfTrigger(self.CbResult, event, eventArgs)
-    ECB:UseTrigger(self.CbInfo.p, self.CbResult, self.CbInfo.root)
+    ECB:UseTrigger(self.CbInfo.p, self.CbResult, self.CbInfo.root, event)
     self:Update(event, eventArgs)
 end
 
@@ -391,26 +397,47 @@ function Btn:UpdateRegisterForClicks()
     end
 end
 
--- 参考 EllesmereUI 普通动作条，覆盖文字统一为 12 号描边白字且不叠加阴影。
+-- 快捷键与数量文字的字号和边距随图标尺寸自动计算，不提供手动设置。
+---@param baseSize number|nil 图标较短边长度，缺省按 12 号字处理
+---@return number fontSize
+---@return number margin
+function Btn:GetOverlayMetrics(baseSize)
+    if not baseSize or baseSize <= 0 then return 12, 2 end
+    local fontSize = math.min(18, math.max(9, math.floor(baseSize * 0.34 + 0.5)))
+    local margin = math.min(4, math.max(1, math.floor(baseSize * 0.06 + 0.5)))
+    return fontSize, margin
+end
+
+-- 参考 EllesmereUI 普通动作条，覆盖文字统一为描边白字且不叠加阴影。
 -- 使用本地字体与通用 OUTLINE 标志，保持中文字体兼容且不依赖其他插件。
-function Btn:ApplyOverlayFont(fontString)
-    fontString:SetFont(FONT_PATH, 12, "OUTLINE")
+function Btn:ApplyOverlayFont(fontString, baseSize)
+    local fontSize = self:GetOverlayMetrics(baseSize)
+    fontString:SetFont(FONT_PATH, fontSize, "OUTLINE")
     fontString:SetTextColor(1, 1, 1, 1)
     fontString:SetShadowColor(0, 0, 0, 0)
     fontString:SetShadowOffset(0, 0)
 end
 
--- 快捷键与数量共用锚点和偏移设置，未配置时保留原有位置。
-function Btn:ApplyOverlayPosition(fontString, kind, defaultAnchor, defaultX, defaultY)
-    local config = self.CbInfo.p.isUseRootTexts == false and self.CbInfo.p or self.EFrame.Config
-    local settings = config.overlayText and config.overlayText[kind] or {}
-    local anchor = settings.anchor or defaultAnchor
-    self:ApplyOverlayFont(fontString)
-    fontString:ClearAllPoints()
-    fontString:SetPoint(anchor, self.Button, anchor, settings.x or defaultX, settings.y or defaultY)
-    fontString:SetJustifyH(anchor:find("LEFT") and "LEFT" or anchor:find("RIGHT") and "RIGHT" or "CENTER")
+-- 按锚点方位计算朝图标内侧的边距，使文字不贴边也不越界。
+function Btn:GetOverlayOffset(anchor, margin)
+    local x = anchor:find("LEFT") and margin or anchor:find("RIGHT") and -margin or 0
+    local y = anchor:find("TOP") and -margin or anchor:find("BOTTOM") and margin or 0
+    return x, y
 end
 
+-- 快捷键与数量共用方位设置，字号与边距按图标大小自动决定。
+function Btn:ApplyOverlayPosition(fontString, kind, defaultAnchor)
+    local config = E:UseRootTextSettings(self.CbInfo.p, kind) and self.EFrame.Config or self.CbInfo.p
+    local settings = config.overlayText and config.overlayText[kind] or {}
+    local anchor = settings.anchor or defaultAnchor
+    local baseSize = self:GetIconBaseSize()
+    local _, margin = self:GetOverlayMetrics(baseSize)
+    local x, y = self:GetOverlayOffset(anchor, margin)
+    self:ApplyOverlayFont(fontString, baseSize)
+    fontString:ClearAllPoints()
+    fontString:SetPoint(anchor, self.Button, anchor, x, y)
+    fontString:SetJustifyH(anchor:find("LEFT") and "LEFT" or anchor:find("RIGHT") and "RIGHT" or "CENTER")
+end
 -- 按键绑定
 ---@param event EventString
 function Btn:UpdateBindkey(event)
@@ -430,7 +457,9 @@ function Btn:UpdateBindkey(event)
             self.BindkeyString:SetShadowOffset(1, -1)
         end
         local margin = self.EFrame.BindkeyMargin or self:GetDynamicMargin(0.06, 2, 8)
-        self:ApplyOverlayPosition(self.BindkeyString, "keybind", "TOPRIGHT", -1, -3)
+        self:ApplyOverlayPosition(self.BindkeyString, "keybind", "TOPRIGHT")
+        -- 仅隐藏快捷键文字，按键绑定本身仍然生效。
+        self.BindkeyString:SetShown(E:IsKeybindTextShown(self.CbInfo.p, self.EFrame.Config))
         if self.BindKey ~= bindKey.key then
             self:SetOverrideBinding(bindKey.key)
             self.BindkeyString:SetText(self:GetBindKeyShort(bindKey.key))
@@ -571,7 +600,7 @@ function Btn:UpdateTexts()
         self.Texts = {}
     end
     local texts = self.EFrame.Config.texts or {}
-    if self.CbInfo.p.isUseRootTexts == false then
+    if not E:UseRootTextSettings(self.CbInfo.p, "texts") then
         texts = self.CbInfo.p.texts or {}
     end
     -- 中文注释：显示名称表达式已移除，历史配置中的 %n 在渲染时直接略过。
@@ -602,7 +631,7 @@ function Btn:UpdateTexts()
             end
             textFrame:ClearAllPoints()
             textFrame:SetAllPoints(self.Button)
-            self:ApplyOverlayPosition(fString, "count", "BOTTOMRIGHT", -1, 4)
+            self:ApplyOverlayPosition(fString, "count", "BOTTOMRIGHT")
         end
     end
     if #texts < #self.Texts then
@@ -629,6 +658,7 @@ function Btn:UpdateEffects()
     local btnAlpha = effects["btnAlpha"]
     local btnVertexColor = effects["btnVertexColor"]
     local borderGlow = effects["borderGlow"]
+    local pixelGlow = effects["pixelGlow"]
     -- 透明和隐藏需要在一起处理，因为都是改变button的透明度
     if btnAlpha or btnHide then
         if btnHide and btnHide.status == true then
@@ -643,6 +673,13 @@ function Btn:UpdateEffects()
         end
     else
         self.Button:SetAlpha(1)
+    end
+    -- 不满足子按钮战斗加载条件时不可见；战斗外同时关闭鼠标响应，避免点到看不见的按钮。
+    if self.CbResult.isCombatHidden then
+        self.Button:SetAlpha(0)
+    end
+    if not InCombatLockdown() then
+        self.Button:EnableMouse(not self.CbResult.isCombatHidden)
     end
     if btnDesaturate and btnDesaturate.status == true then
         self.Icon:SetDesaturated(true)
@@ -674,6 +711,26 @@ function Btn:UpdateEffects()
             LCG.ButtonGlow_Stop(self.Button)
             self.effects.borderGlow = false
         end
+    end
+    if pixelGlow and pixelGlow.status == true then
+        if not self.effects.pixelGlow then
+            LCG.PixelGlow_Start(self.Button, {1, 0.85, 0.15, 1}, 8, 0.25, 8, 2, 0, 0, false, "builtinFood")
+            self.effects.pixelGlow = true
+        end
+    elseif self.effects.pixelGlow then
+        LCG.PixelGlow_Stop(self.Button, "builtinFood")
+        self.effects.pixelGlow = false
+    end
+    -- 光环缺失时使用骑士职业色边框，不改变其他内置类型的提示效果。
+    if self.CbResult.isPaladinAuraMissing then
+        if not self.effects.paladinAuraGlow then
+            local color = RAID_CLASS_COLORS.PALADIN
+            LCG.PixelGlow_Start(self.Button, {color.r, color.g, color.b, 1}, 8, 0.25, 8, 2, 0, 0, false, "paladinAura")
+            self.effects.paladinAuraGlow = true
+        end
+    elseif self.effects.paladinAuraGlow then
+        LCG.PixelGlow_Stop(self.Button, "paladinAura")
+        self.effects.paladinAuraGlow = false
     end
 end
 
@@ -716,8 +773,9 @@ function Btn:CreateCoolDown()
         self.Cooldown:SetAllPoints()                -- 设置冷却效果覆盖整个按钮
         self.Cooldown:SetFrameLevel(self.Button:GetFrameLevel() + 10) -- 高于按钮文本层
         pcall(self.Cooldown.SetDrawSwipe, self.Cooldown, true) -- 关闭圆形遮罩
-        pcall(self.Cooldown.SetDrawEdge, self.Cooldown, true)  -- 关闭边缘圈
-        pcall(self.Cooldown.SetDrawBling, self.Cooldown, true) -- 关闭结束闪光
+        -- 禁用所有按钮冷却遮罩边缘的金色亮线。
+        self.Cooldown:SetDrawEdge(false)
+        pcall(self.Cooldown.SetDrawBling, self.Cooldown, true)
         self.Cooldown:SetHideCountdownNumbers(false) -- 使用系统倒计时数字
         local cdFont = self.Cooldown:GetCountdownFontString()
         if cdFont then
@@ -778,16 +836,22 @@ function Btn:SetIcon()
             end
         end
     end
+    -- 子按钮的品质边框可覆盖按钮栏默认值，继承时保留原来的自定义值。
+    local child = self.CbInfo.p
+    local showQuality = self.EFrame.Config.isShowQualityBorder == true
+    if child.qualityBorderOverride ~= nil and child.qualityBorderInherit ~= true then
+        showQuality = child.qualityBorderOverride
+    end
     -- 设置物品边框
     if addon.G.Masque then
         self.Border:Hide()
-        if (not isDesaturated) and self.EFrame.Config.isShowQualityBorder == true and self.CbResult.borderColor and self.IconBorder then
+        if (not isDesaturated) and showQuality and self.CbResult.borderColor and self.IconBorder then
             self.IconBorder:SetVertexColor(unpack(self.CbResult.borderColor))
             self.IconBorder:Show()
         elseif self.IconBorder then
             self.IconBorder:Hide()
         end
-    elseif (not isDesaturated) and self.EFrame.Config.isShowQualityBorder == true and self.CbResult.borderColor then
+    elseif (not isDesaturated) and showQuality and self.CbResult.borderColor then
         self.Border:Show()
         self.Border:SetBackdropBorderColor(unpack(self.CbResult.borderColor))
     else
@@ -871,14 +935,28 @@ function Btn:SetCooldown()
     if self.Cooldown == nil then
         self:CreateCoolDown()
     end
+    -- 技能的公共冷却可能反复触发结束闪光；切换回非技能时恢复原有效果。
+    if item.type == const.ITEM_TYPE.SPELL then
+        if not self.spellCooldownBlingDisabled then
+            self.Cooldown:SetDrawBling(false)
+            self.spellCooldownBlingDisabled = true
+        end
+    elseif self.spellCooldownBlingDisabled then
+        self.Cooldown:SetDrawBling(true)
+        self.spellCooldownBlingDisabled = false
+    end
+    local itemCooldown = r.itemCooldown
+    if r.foodAuraState == "buff" or r.foodAuraState == "eating" then
+        itemCooldown = r.foodAuraCooldown
+    end
     -- 更新冷却倒计时
-    if r.itemCooldown then
+    if itemCooldown then
         -- 判断是否是DurationObject类型
-        if r.itemCooldown.IsZero ~= nil then
-            self.Cooldown:SetCooldownFromDurationObject(r.itemCooldown)
+        if itemCooldown.IsZero ~= nil then
+            self.Cooldown:SetCooldownFromDurationObject(itemCooldown)
         else
-            local startTime = r.itemCooldown.startTime or 0
-            local duration = r.itemCooldown.duration or 0
+            local startTime = itemCooldown.startTime or 0
+            local duration = itemCooldown.duration or 0
             self.Cooldown:SetCooldown(startTime, duration)
         end
     else
@@ -929,11 +1007,11 @@ function Btn:AddBuiltinTooltip()
     end
     if not self.CbResult or self.CbResult.item == nil then return true end
     if self.IsBuiltinFlyoutExtra then
-        GameTooltip:AddLine(L["Built-in Tooltip Use Extra"], 0.35, 1, 0.35, true)
+        GameTooltip:AddLine(L[definition and definition.extraTooltipKey or "Built-in Tooltip Use Extra"], 0.35, 1, 0.35, true)
     else
-        GameTooltip:AddLine(L["Built-in Tooltip Use Primary"], 0.35, 1, 0.35, true)
+        GameTooltip:AddLine(L[definition and definition.primaryTooltipKey or "Built-in Tooltip Use Primary"], 0.35, 1, 0.35, true)
         if self.CbInfo.r and #self.CbInfo.r > 1 then
-            GameTooltip:AddLine(L["Built-in Tooltip Open Flyout"], 0.35, 1, 0.35, true)
+            GameTooltip:AddLine(L[definition and definition.flyoutTooltipKey or "Built-in Tooltip Open Flyout"], 0.35, 1, 0.35, true)
         end
     end
     return true
@@ -984,6 +1062,14 @@ end
 
 function Btn:Delete()
     if ManaRegen then ManaRegen:DetachButton(self) end
+    if self.effects and self.effects.paladinAuraGlow then
+        LCG.PixelGlow_Stop(self.Button, "paladinAura")
+        self.effects.paladinAuraGlow = false
+    end
+    if self.effects and self.effects.pixelGlow then
+        LCG.PixelGlow_Stop(self.Button, "builtinFood")
+        self.effects.pixelGlow = false
+    end
     if self.isMasqueSkinned and self.MasqueGroup and self.MasqueGroup.RemoveButton and self.Button then
         pcall(self.MasqueGroup.RemoveButton, self.MasqueGroup, self.Button)
     end

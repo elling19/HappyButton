@@ -3,11 +3,24 @@ local _, addon = ...
 local const = addon:GetModule("CONST")
 local Client = addon:GetModule("Client")
 
+-- 按职业判断法力使用资格，避免变形或战斗中的资源状态影响加载。
+local manaClasses = {
+    const.CLASS.PALADIN, const.CLASS.PRIEST, const.CLASS.SHAMAN, const.CLASS.MAGE,
+    const.CLASS.WARLOCK, const.CLASS.MONK, const.CLASS.DRUID, const.CLASS.EVOKER,
+}
+local flavor = Client:GetFlavor()
+if flavor == Client.FLAVOR.FOREVER or flavor == Client.FLAVOR.CLASSIC
+    or flavor == Client.FLAVOR.TBC or flavor == Client.FLAVOR.WOTLK then
+    -- 猎人在大地的裂变之前使用法力，之后改为集中值。
+    manaClasses[#manaClasses + 1] = const.CLASS.HUNTER
+end
+
 -- 饮料：双恢复物品可同时出现在饮料与食物表中。
 const:RegisterBuiltinDefinition({
     id = "drink", label = "Drinks",
     tooltipDescriptionKey = "Drink Mana Regen Tooltip",
     flavors = const:GetAllBuiltinFlavors(),
+    loadCond = {ClassCond = manaClasses},
     events = {BAG_UPDATE = {}, BAG_UPDATE_DELAYED = {}, GET_ITEM_INFO_RECEIVED = {}, ITEM_DATA_LOAD_RESULT = {}, PLAYER_ENTERING_WORLD = {}},
     itemRanksByFlavor = {
         [Client.FLAVOR.RETAIL] = {},

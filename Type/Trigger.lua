@@ -27,6 +27,7 @@
 
 ---@alias EffectType
 --- | "borderGlow"  -- 边框发光
+--- | "pixelGlow"  -- 像素边框动画
 --- | "btnHide"  -- 按钮隐藏
 --- | "btnDesaturate"  -- 按钮褪色
 --- | "btnVertexColor"  -- 按钮顶点上色

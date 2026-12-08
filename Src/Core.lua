@@ -15,6 +15,7 @@ local AttachFrameCache = addon:GetModule("AttachFrameCache")
 
 ---@class ItemCache: AceModule
 local ItemCache = addon:GetModule("ItemCache")
+local ElementCallback = addon:GetModule("ElementCallback")
 
 ---@class BarCore: AceModule
 local BarCore = addon:NewModule("BarCore")
@@ -47,15 +48,18 @@ end
 ---@field update boolean 是否触发按钮更新
 ---@field interval number | nil 限流间隔（秒），nil表示不限流
 ---@field delay boolean | nil 是否延迟到下一帧执行更新
+---@field unit string | nil 仅监听指定单位的单位事件
 
 ---@type table<EventString, EventRegisterConfig>
 local registerEvents = {
     ["ADDON_LOADED"] = { update = false },                               -- 加载插件
     ["PLAYER_LOGIN"] = { update = true },                                -- 登录
     ["PLAYER_ENTERING_WORLD"] = { update = true },                       -- 进入世界/读地图
+    ["PLAYER_LEVEL_UP"] = { update = true },                             -- 升级后刷新内置加载条件
 
     ["PLAYER_REGEN_DISABLED"] = { update = false },                      -- 进入战斗，战斗相关事件不限流
     ["PLAYER_REGEN_ENABLED"] = { update = true },                        -- 退出战斗，战斗相关事件不限流
+    ["UNIT_AURA"] = { update = true, interval = 0.1, unit = "player" }, -- 玩家增益变化，供内置食物状态刷新
     ["SPELL_UPDATE_COOLDOWN"] = { update = true, interval = 0.05 },      -- 触发冷却，需刷新图标冷却计时
     ["SPELL_UPDATE_CHARGES"] = { update = true },                        -- 技能充能改变，战斗相关事件不限流
     ["SPELL_UPDATE_USABLE"] = { update = true, interval = 0.1 },         -- 技能可用性改变；0.1s 限流，降低全局广播的触发频率
@@ -95,6 +99,11 @@ local debugEvents = {
 ---@param event EventString
 ---@param eventArgs any[]
 function BarCore:HandleEventSideEffects(event, eventArgs)
+    if event == "UNIT_AURA" or event == "PLAYER_REGEN_ENABLED" then
+        -- 脱战后重读光环，避免沿用战斗期间无法更新的缓存。
+        ElementCallback:InvalidateFoodAuraCache()
+    end
+
     if event == "ADDON_LOADED" and eventArgs[1] == addonName then
         BarCore:EnsureInitial()
     end
@@ -189,8 +198,12 @@ end
 
 -- 注册事件
 function BarCore:Start()
-    for eventName, _ in pairs(registerEvents) do
-        BarCore.Frame:RegisterEvent(eventName)
+    for eventName, eventConfig in pairs(registerEvents) do
+        if eventConfig.unit then
+            BarCore.Frame:RegisterUnitEvent(eventName, eventConfig.unit)
+        else
+            BarCore.Frame:RegisterEvent(eventName)
+        end
     end
 
     BarCore.Frame:SetScript("OnEvent", function(_, event, ...)

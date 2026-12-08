@@ -91,7 +91,7 @@ end
 
 ---@return boolean
 function ElementFrame:IsFlyoutEnabled()
-    return self.Config and self.Config.flyout == true
+    return self.Config and self.Config.displayMode == const.BAR_VISIBILITY_MODE.FLYOUT
 end
 
 ---@param cb ElementCbInfo
@@ -166,7 +166,13 @@ function ElementFrame:UpdateBuiltinFlyoutLayout(cb)
     centerY = centerY and centerY * primaryScale
     local screenWidth = UIParent:GetWidth() * uiScale
     local screenHeight = UIParent:GetHeight() * uiScale
-    local direction = cb.p.builtinFlyout and cb.p.builtinFlyout.direction
+    -- 子按钮可覆盖栏默认方向；继承时保留其此前的自定义值。
+    local settings = cb.p.builtinFlyout
+    local direction
+    if settings and not settings.inherit then direction = settings.direction end
+    if direction == nil then
+        direction = self.Config.childFlyoutDirection
+    end
     if direction ~= const.BUILTIN_FLYOUT_DIRECTION.UP
         and direction ~= const.BUILTIN_FLYOUT_DIRECTION.DOWN
         and direction ~= const.BUILTIN_FLYOUT_DIRECTION.LEFT
@@ -248,6 +254,21 @@ function ElementFrame:HideBuiltinFlyouts(cb)
     end
 end
 
+-- 判断鼠标是否位于已展开的内置按钮飞出区域。
+---@param cb ElementCbInfo | nil
+---@return boolean
+function ElementFrame:IsMouseOverBuiltinFlyout(cb)
+    if not cb then return false end
+    local flyout = cb.builtinFlyoutFrame
+    if flyout and flyout:IsShown() and flyout:IsMouseOver() then return true end
+    if cb.c then
+        for _, child in ipairs(cb.c) do
+            if self:IsMouseOverBuiltinFlyout(child) then return true end
+        end
+    end
+    return false
+end
+
 
 ---@return number
 function ElementFrame:GetIconBaseSize()
@@ -287,6 +308,9 @@ end
 ---@return ElementFrame
 function ElementFrame:New(element)
     local obj = setmetatable({}, { __index = self })
+    -- 旧版两个独立开关不迁移，新展示方式未设置时统一为正常展示。
+    element.flyout = nil
+    element.isDisplayMouseEnter = nil
     obj.Config = element
     ElementFrame.InitialWindow(obj)
     obj.IsMouseInside = false
@@ -311,9 +335,12 @@ function ElementFrame:ReLoadUI()
     self:CreateEditModeFrame()
     self:Update("PLAYER_ENTERING_WORLD", {})
     -- 设置初始的时候是否隐藏
-    if self.Config.isDisplayMouseEnter == true then
+    if self.Config.displayMode == const.BAR_VISIBILITY_MODE.HOVER then
         self:SetBarTransparency()
+    else
+        self:SetBarNonTransparency()
     end
+    self.IsMouseInside = false
 end
 
 -- Re-resolve attach frame and update window when target frame becomes available later.
@@ -753,6 +780,15 @@ function ElementFrame:UpdateCbPassLoadCond(cb, event, eventArgs)
     -- 如果是加载条件的事件，先更新加载条件
     if cb.loadCondEvents[event] ~= nil or cb.passLoadCond == nil then
         cb.passLoadCond = LoadCondition:Pass(cb.p.loadCond)
+        if cb.passLoadCond and cb.p.type == const.ELEMENT_TYPE.BUILTIN then
+            -- 内置条件独立于玩家配置，两者都满足才加载。
+            local builtinId = cb.p.extraAttr and cb.p.extraAttr.builtinId
+            local definition = builtinId and const.BuiltinDefinitionsById[builtinId]
+            cb.passLoadCond = LoadCondition:Pass(definition and definition.loadCond)
+            if cb.passLoadCond and definition and definition.loadCondition then
+                cb.passLoadCond = definition.loadCondition(event, eventArgs)
+            end
+        end
     end
     if cb.c then
         for _, c in ipairs(cb.c) do
@@ -890,11 +926,11 @@ function ElementFrame:ExcuteCb(cb, btnIndex, event, eventArgs)
     if cb.passLoadCond == true then
         -- 如果当前事件不是这个cb需要监听的事件，则使用上一次cb;否则执行回调函数cb
         if cb.e[event] ~= nil and E:CompareEventParam(cb.e[event], eventArgs) then
-            cb.r = cb.f(cb.p, cb.r)
+            cb.r = cb.f(cb.p, cb.r, event, eventArgs)
             -- 反向遍历 rs 数组
             for i = #cb.r, 1, -1 do
                 ECB:UpdateSelfTrigger(cb.r[i], event, eventArgs)
-                ECB:UseTrigger(cb.p, cb.r[i], cb.root)
+                ECB:UseTrigger(cb.p, cb.r[i], cb.root, event)
                 -- 战斗外更新，如果发现隐藏按钮则是移除按钮，首先需要将状态改成false
                 cb.r[i].isHideBtn = false
                 if cb.r[i].effects then
@@ -996,10 +1032,11 @@ function ElementFrame:InitialWindow()
 
     self.Window:SetScript("OnUpdate", function(frame)
         -- 仅在启用"鼠标移入显示"功能时才需要轮询
-        if self.Config.isDisplayMouseEnter ~= true then
+        if self.Config.displayMode ~= const.BAR_VISIBILITY_MODE.HOVER then
             return
         end
-        local mouseOver = frame:IsMouseOver()
+        -- 已展开的子按钮位于主栏范围之外，鼠标移入时仍应保持主栏可见。
+        local mouseOver = frame:IsMouseOver() or self:IsMouseOverBuiltinFlyout(self.Cbs)
         if mouseOver and not self.IsMouseInside then
             self:SetBarNonTransparency()
             self.IsMouseInside = true
