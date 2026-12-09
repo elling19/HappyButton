@@ -69,6 +69,10 @@ end
 ---@param title string
 ---@param type ElementType
 function E:New(title, type)
+    -- 新建按钮栏默认将未拥有和不可用的按钮置灰，不迁移或改写已保存的配置。
+    local displayRule = type == const.ELEMENT_TYPE.BAR
+        and { unlearned = "gray", unusable = "gray" }
+        or {}
     ---@type ElementConfig
     local config = {
         id = U.String.GenerateID(),
@@ -84,7 +88,7 @@ function E:New(title, type)
         loadCond = {
             LoadCond = true,
         },
-        displayRule = {},
+        displayRule = displayRule,
         isUseRootTexts = true,
         texts = {},
         configSelectedTextIndex = 1,

@@ -15,6 +15,7 @@ local modules = {
     GUI = { Colors = { rowEven = {}, rowOdd = {} } },
     HbFrame = {},
 }
+function modules.Client:GetFlavor() return self.FLAVOR.FOREVER end
 local addon = { G = {} }
 function addon:GetModule(name) return assert(modules[name], name) end
 function addon:NewModule(name)
@@ -37,8 +38,19 @@ function const:GetAllBuiltinFlavors() return {} end
 function const:RegisterBuiltinDefinition(definition) self.BuiltinDefinitionsById[definition.id] = definition end
 function const:IsBuiltinSupported(id) return self.BuiltinDefinitionsById[id] ~= nil end
 -- 物品 ID 和背包数据均为本地模拟数据。
-function const:GetBuiltinItemRanks() return { [1] = 1 } end
-function const:CompareBuiltinResults(a, b) return a.item.id < b.item.id end
+function const:GetBuiltinItemRanks(definition)
+    local lists = definition and definition.itemRanksByFlavor
+    return lists and lists[modules.Client:GetFlavor()] or { [1] = 1 }
+end
+function const:CompareBuiltinResults(a, b)
+    if a.isUsable ~= b.isUsable then return a.isUsable == true end
+    if a.sortId ~= b.sortId then
+        if type(a.sortId) ~= "number" then return false end
+        if type(b.sortId) ~= "number" then return true end
+        return a.sortId < b.sortId
+    end
+    return a.item.id < b.item.id
+end
 function modules.Utils.Table.IsInArray(values, value)
     for _, v in ipairs(values) do if v == value then return true end end
     return false
@@ -49,12 +61,13 @@ function modules.Utils.Table.DeepCopy(value)
     for k, v in pairs(value) do copy[k] = modules.Utils.Table.DeepCopy(v) end
     return copy
 end
-function modules.Item:IsLearned() return true end
+local itemCount = 1
+function modules.Item:IsLearned() return itemCount > 0 end
 function modules.Item:IsUsable() return true end
 function modules.Item:IsOutOfRange() return false end
 function modules.Item:GetCooldown() return {} end
 function modules.Item:IsCooldown() return false end
-function modules.Api.GetItemCount() return 1 end
+function modules.Api.GetItemCount() return itemCount end
 function modules.Api.GetItemInfo() return nil end
 function modules.Api.GetSpellInfo() return { name = "mock food buff", iconID = 1 } end
 function modules.Effect:NewBtnHideEffect(status) return { type = "btnHide", status = status } end
@@ -95,8 +108,12 @@ C_Container = {
     GetContainerNumSlots = function() return itemPresent and 1 or 0 end,
     GetContainerItemID = function() return 1 end,
 }
-C_Item = { GetItemInfo = function() return "mock item", nil, nil, nil, nil, nil, nil, nil, nil, 1, nil, 0, 0 end,
-    IsUsableItem = function() return true end }
+C_Item = {
+    GetItemInfo = function(id) return "mock item " .. id, nil, nil, nil, nil, nil, nil, nil, nil, id, nil, 0, 0 end,
+    GetItemIconByID = function(id) return id end,
+    RequestLoadItemDataByID = function() end,
+    IsUsableItem = function() return true end,
+}
 
 assert(loadfile("Src\\Builtin\\BuffFood.lua"))("HappyButton", addon)
 assert(loadfile("Src\\Builtin\\ExperienceFood.lua"))("HappyButton", addon)
@@ -296,4 +313,48 @@ dropdown.set(1)
 assert(dropdown.get() == 1 and selection.extraAttr.settings.defaultAura == 1, "选择默认光环应保存")
 selection.extraAttr.settings.defaultAura = 2
 assert(dropdown.get() == 0 and selection.extraAttr.settings.defaultAura == 2, "失效选择应显示回退项但不覆盖配置")
+
+-- 无背包匹配物品时按优先级及 ID 稳定排序返回默认物品，并走未拥有规则。
+const.BuiltinDefinitionsById.defaultList = {
+    id = "defaultList",
+    label = "Default List",
+    itemRanksByFlavor = {[modules.Client.FLAVOR.FOREVER] = {[3] = 10, [2] = 10, [4] = 20}},
+}
+const.BuiltinDefinitionsById.defaultOverride = {
+    id = "defaultOverride",
+    label = "Default Override",
+    defaultItemByFlavor = {[modules.Client.FLAVOR.FOREVER] = 8076},
+}
+itemPresent = false
+itemCount = 0
+local defaultListFrame, defaultListCb = newFrame("defaultList")
+defaultListFrame.Config.displayRule = {unlearned = "gray"}
+defaultListFrame:Update("PLAYER_ENTERING_WORLD", {})
+local defaultListResult = defaultListCb.btns[1].result
+assert(defaultListResult.icon == 2 and defaultListResult.text == "mock item 2",
+    "无背包匹配物品时应显示优先级最低值及 ID 最小项")
+assert(defaultListResult.item.id == 2 and defaultListResult.count == 0 and defaultListResult.isLearned == false,
+    "无背包匹配的默认物品应沿用未拥有状态和零数量")
+assert(defaultListResult.effects[1].type == "btnDesaturate",
+    "默认物品应应用按钮栏的未拥有展示规则")
+
+local defaultOverrideFrame, defaultOverrideCb = newFrame("defaultOverride")
+defaultOverrideFrame:Update("PLAYER_ENTERING_WORLD", {})
+local defaultOverrideResult = defaultOverrideCb.btns[1].result
+assert(defaultOverrideResult.icon == 8076 and defaultOverrideResult.item.id == 8076
+    and defaultOverrideResult.count == 0 and defaultOverrideResult.isLearned == false,
+    "无数据列表时应使用当前服务器配置的显式默认物品")
+
+-- 经验食物没有背包匹配物品时，仍须在食物增益缺失时设置发光效果。
+setAura(nil)
+local emptyExperienceFrame, emptyExperienceCb = newFrame("experienceFood")
+emptyExperienceFrame:Update("PLAYER_ENTERING_WORLD", {})
+local emptyExperienceResult = emptyExperienceCb.btns[1].result
+assert(emptyExperienceResult.isFoodBuffMissing and emptyExperienceResult.foodAuraState == "missing",
+    "无背包物品的经验食物仍应标记增益缺失")
+local hasPixelGlow = false
+for _, effect in ipairs(emptyExperienceResult.effects) do
+    if effect.type == "pixelGlow" and effect.status then hasPixelGlow = true end
+end
+assert(hasPixelGlow, "无背包物品的经验食物仍应触发边框发光")
 print("builtin settings tests passed")

@@ -35,6 +35,8 @@ local C_Timer = C_Timer
 local FRAME_WIDTH  = 1080
 local FRAME_HEIGHT = 720
 local LEFT_WIDTH   = 250
+local TITLE_BAR_HEIGHT = 42
+local LEFT_CONTENT_INSET = 8
 -- 顶部只保留当前元素名称，压缩横幅以增加正文可用空间。
 local HEADER_HEIGHT = 64
 local TREE_NODE_H  = 32
@@ -273,9 +275,6 @@ function CF:CreateMainFrame()
     f:SetClampedToScreen(true)
     f:EnableMouse(true)
     f:SetMovable(true)
-    f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function() f:StartMoving() end)
-    f:SetScript("OnDragStop", function() f:StopMovingOrSizing() end)
     f:SetResizable(true)
     if f.SetResizeBounds then
         f:SetResizeBounds(820, 560, 1600, 1000)
@@ -285,6 +284,27 @@ function CF:CreateMainFrame()
 
     -- 设置窗口仅保留纯色底和细边框，取消石纹、金属包边与额外阴影。
     GUI:StyleFrame(f, false)
+
+    -- 顶部标题栏统一承载插件名称、窗口控制与拖拽，避免正文控件误触窗口移动。
+    local titleBar = CreateFrame("Frame", nil, f, "BackdropTemplate")
+    titleBar:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -1)
+    titleBar:SetPoint("TOPRIGHT", f, "TOPRIGHT", -1, -1)
+    titleBar:SetHeight(TITLE_BAR_HEIGHT)
+    titleBar:EnableMouse(true)
+    titleBar:RegisterForDrag("LeftButton")
+    titleBar:SetScript("OnDragStart", function() f:StartMoving() end)
+    titleBar:SetScript("OnDragStop", function() f:StopMovingOrSizing() end)
+    GUI:CreateSurface(titleBar, GUI.Colors.header)
+
+    local title = GUI:CreateText(titleBar, "HappyButton", GUI.Fonts.size_title)
+    title:SetPoint("LEFT", titleBar, "LEFT", 16, 0)
+    title:SetTextColor(unpack(GUI.Colors.text_highlight))
+
+    local closeButton = GUI:CreateCloseButton(titleBar, function() f:Hide() end, true)
+    closeButton:SetSize(24, 24)
+    closeButton:SetPoint("RIGHT", titleBar, "RIGHT", -10, 0)
+
+    self.titleBar = titleBar
 
     local grip = CreateFrame("Button", nil, f)
     grip:SetSize(16, 16)
@@ -398,7 +418,7 @@ end
 function CF:CreateLeftPanel(parent)
     local left = CreateFrame("Frame", nil, parent, "BackdropTemplate")
     left:SetWidth(LEFT_WIDTH)
-    left:SetPoint("TOPLEFT", parent, "TOPLEFT", 1, -1)
+    left:SetPoint("TOPLEFT", parent, "TOPLEFT", 1, -(TITLE_BAR_HEIGHT + 1))
     left:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 1, 1)
     GUI:CreateSurface(left, GUI.Colors.nav)
 
@@ -408,28 +428,27 @@ function CF:CreateLeftPanel(parent)
     sep:SetPoint("BOTTOMRIGHT", 0, 0)
     sep:SetColorTexture(unpack(GUI.Colors.border))
 
-    local brandTitle = GUI:CreateText(left, "HappyButton", GUI.Fonts.size_title)
-    brandTitle:SetPoint("TOPLEFT", left, "TOPLEFT", 22, -22)
-    brandTitle:SetTextColor(unpack(GUI.Colors.text_highlight))
+    -- 插件名称已由窗口顶部标题栏统一显示，左侧直接从功能入口开始。
     local actionGap = 8
-    local actionWidth = (LEFT_WIDTH - 36 - actionGap) / 2
+    local actionInset = LEFT_CONTENT_INSET
+    local actionWidth = (LEFT_WIDTH - actionInset * 2 - actionGap) / 2
     local addBtn = GUI:CreateButton(left, "+ " .. L["New Bar"], actionWidth, 30)
-    addBtn:SetPoint("TOPLEFT", left, "TOPLEFT", 18, -74)
+    addBtn:SetPoint("TOPLEFT", left, "TOPLEFT", actionInset, -18)
     addBtn:SetScript("OnClick", function() CF:OnAddBar() end)
     self.addBarBtn = addBtn
 
     local importBtn = GUI:CreateButton(left, L["Import"], actionWidth, 30)
-    importBtn:SetPoint("LEFT", addBtn, "RIGHT", actionGap, 0)
+    importBtn:SetPoint("TOPRIGHT", left, "TOPRIGHT", -actionInset, -18)
     importBtn:SetScript("OnClick", function() CF:ShowImportView() end)
     self.importBtn = importBtn
 
     local treeTitle = GUI:CreateText(left, L["Button Bar List"], GUI.Fonts.size_normal)
-    treeTitle:SetPoint("TOPLEFT", left, "TOPLEFT", 20, -118)
+    treeTitle:SetPoint("TOPLEFT", left, "TOPLEFT", actionInset, -62)
     treeTitle:SetTextColor(unpack(GUI.Colors.text_highlight))
     self.treeTitle = treeTitle
 
     local treeScroll = GUI:CreateScrollFrame(left)
-    treeScroll:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -138)
+    treeScroll:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -82)
     treeScroll:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -8, 8)
 
     self.leftPanel = left
@@ -900,7 +919,8 @@ function CF:BuildTree()
     for index, bar in ipairs(bars) do
         local button = self.barListButtons[index]
         if not button then
-            button = GUI:CreateButton(self.treeChild, "", LEFT_WIDTH - 28, TREE_NODE_H)
+            -- 列表项与顶部操作按钮共用侧栏左右 8 像素边界。
+            button = GUI:CreateButton(self.treeChild, "", LEFT_WIDTH - LEFT_CONTENT_INSET * 2, TREE_NODE_H)
             button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
             button.text:ClearAllPoints()
             button.text:SetPoint("LEFT", button, "LEFT", 34, 0)
@@ -985,7 +1005,9 @@ function CF:BuildTree()
         end
         button:Show()
         button:ClearAllPoints()
-        button:SetPoint("TOPLEFT", self.treeChild, "TOPLEFT", 4, -(index-1)*(TREE_NODE_H+6)-4)
+        local rowY = -(index-1)*(TREE_NODE_H+6)-4
+        button:SetPoint("TOPLEFT", self.treeChild, "TOPLEFT", 0, rowY)
+        button:SetPoint("TOPRIGHT", self.treeChild, "TOPRIGHT", 0, rowY)
         -- 中文注释：左侧列表分别绘制图标和标题，双击对应区域即可选择图标或原地编辑标题。
         button.barIcon:SetTexture(bar.icon or DEFAULT_ICON)
         button:SetText(E:GetDisplayName(bar))
@@ -1095,26 +1117,33 @@ function CF:GetBuiltinAddOptions(bar)
             element.extraAttr = {builtinId = builtinId}
             tinsert(bar.elements, element)
             HbFrame:ReloadEframeUI(bar)
+            -- 内置按钮创建成功后关闭添加弹窗，立即回到完整预览。
+            if self.previewAddPanel then self.previewAddPanel:Hide() end
             self:SelectPreviewElement(element)
         end}
     end
     return options
 end
 
--- 常驻新增区始终绑定当前预览所属按钮栏，并分别保留各栏未提交的输入。
+-- 添加弹窗绑定当前预览所属按钮栏，并分别保留各栏未提交的输入。
 function CF:UpdatePreviewAddPanel(bar)
     local panel = self.previewAddPanel
     local resetScroll = self.previewAddBar ~= bar
     self.previewAddBar = bar
     if resetScroll then
+        -- 切换按钮栏时关闭旧栏的添加浮层，避免玩家误把内容提交到新栏。
+        panel:Hide()
         panel:SetBar(bar)
     end
     panel:SetOptions({
-        -- 使用通用加号标示新增区域，避免标题挤占类型页签。
-        title = "+",
+        title = "",
         choices = self:GetBuiltinAddOptions(bar),
         emptyText = L["No built-in types available"],
     }, resetScroll)
+    -- 弹窗不使用类型页签，标题由玩家点击的添加类型单独设置。
+    panel.title:ClearAllPoints()
+    panel.title:SetPoint("TOPLEFT", panel, "TOPLEFT", 12, -9)
+    panel.title:SetPoint("RIGHT", panel, "RIGHT", -34, 0)
 end
 
 -- 只读取已执行的回调结果，不为预览额外运行脚本或宏；图标优先级与 Btn:SetIcon 保持一致。
@@ -1160,7 +1189,8 @@ function CF:RenderPreviewGroup()
     local bars = {root}
     local y = -4
     -- 扣除两侧内边距和中间间隔后，预览与添加按钮区域等宽。
-    self.previewAddPanel:SetPanelWidth(math_max(1, (self.previewPanel:GetWidth() - 24) / 2))
+    -- 添加表单是按需显示的浮层；预览列表始终使用右侧完整宽度。
+    self.previewAddPanel:SetPanelWidth(math_max(240, self.previewPanel:GetWidth() - 24))
     local available = math_max(100, self.previewScroll:GetWidth() - 24)
     for barIndex, bar in ipairs(bars) do
         local group = self.previewGroups[barIndex]
@@ -1196,7 +1226,8 @@ function CF:RenderPreviewGroup()
                 end
             end
         end
-        local count = #slots + 1
+        -- 预览列表末尾固定追加物品、技能、宏、内置四种添加入口。
+        local count = #slots + 4
         -- 所有预览元素只为单排类型预留高度，详细名称在悬停提示中显示。
         -- 图标上方预留分类文字，下方预留启用开关。
         local TOP_PAD, BOTTOM_PAD = 18, 22
@@ -1362,7 +1393,7 @@ function CF:RenderPreviewGroup()
                 if (not result or not result.item) and not isBuiltin then
                     GameTooltip:SetText(title)
                 end
-                if not hasBuiltinTooltip then btnModule:AddTooltipAttribution() end
+                if not hasBuiltinTooltip then btnModule:AddTooltipSeparator() end
                 if not isBuiltin then GameTooltip:AddLine(L["Preview Navigation Help"], 1, 0.85, 0.55, true) end
                 GameTooltip:Show()
             end)
@@ -1377,6 +1408,61 @@ function CF:RenderPreviewGroup()
             button:SetBackdropBorderColor(unpack(self.selectedNode and self.selectedNode.eleConfig == entry and GUI.Colors.border_highlight or GUI.Colors.border))
         end
         -- 同一来源按可见行或列分段包围，标题放在框内底部，跨行显示续接标记。
+        group.addButtons = group.addButtons or {}
+        local addDefinitions = {
+            {key="item", label=L["Item"], help=L["Add Item Preview Help"]},
+            {key="spell", label=L["Spell"], help=L["Add Spell Preview Help"]},
+            {key="macro", label=L["Macro"], help=L["Add Macro Preview Help"]},
+            {key="builtin", label=L["Built-in"], help=L["Add Built-in Preview Help"]},
+        }
+        for addIndex, definition in ipairs(addDefinitions) do
+            local addButton = group.addButtons[addIndex]
+            if not addButton then
+                addButton = CreateFrame("Button", nil, group.canvas, "BackdropTemplate")
+                -- 与现有预览控件复用统一的一像素边框，不再额外叠加首格补线。
+                GUI:StyleControl(addButton, {0, 0, 0, 0})
+                addButton:SetBackdropBorderColor(unpack(GUI.Colors.disabled))
+                addButton.plus = GUI:CreateText(addButton, "+", 20)
+                addButton.plus:SetPoint("CENTER", 0, 6)
+                addButton.label = GUI:CreateText(addButton, "", 10)
+                addButton.label:SetPoint("TOP", addButton.plus, "BOTTOM", 0, 1)
+                addButton.label:SetTextColor(unpack(GUI.Colors.disabled))
+                group.addButtons[addIndex] = addButton
+            end
+            addButton:SetSize(w, h)
+            addButton.label:SetText(definition.label)
+            addButton.definition = definition
+            PositionSlot(addButton, #slots + addIndex - 1)
+            addButton:SetScript("OnClick", function(clicked)
+                local key = clicked.definition.key
+                self.previewAddPanel:SelectTab(key)
+                local popupTitles = {
+                    item=L["Add Item"], spell=L["Add Spell"],
+                    macro=L["Add Macro"], builtin=L["Add Built-in"],
+                }
+                self.previewAddPanel.title:SetText(popupTitles[key])
+                self.previewAddPanel.title:ClearAllPoints()
+                self.previewAddPanel.title:SetPoint("TOPLEFT", self.previewAddPanel, "TOPLEFT", 12, -9)
+                self.previewAddPanel.title:SetPoint("RIGHT", self.previewAddPanel, "RIGHT", -34, 0)
+                self.previewAddPanel:Show()
+                self.previewAddPanel:Raise()
+                if key == "item" or key == "spell" then
+                    self.previewAddPanel.inputs[key].editbox:SetFocus()
+                end
+            end)
+            addButton:SetScript("OnReceiveDrag", function() self:ReceiveCursorContent(bar) end)
+            addButton:SetScript("OnEnter", function(hovered)
+                GameTooltip:SetOwner(hovered, "ANCHOR_RIGHT")
+                GameTooltip:SetText("+ " .. hovered.definition.label)
+                GameTooltip:AddLine(hovered.definition.help, 1, 0.85, 0.55, true)
+                GameTooltip:Show()
+            end)
+            addButton:SetScript("OnLeave", function(hovered)
+                if GameTooltip:IsOwned(hovered) then GameTooltip:Hide() end
+            end)
+            addButton:Show()
+        end
+
         local first, segmentCount = 1, 0
         while first <= #slots do
             local slot = slots[first]
@@ -1448,7 +1534,7 @@ function CF:RenderPreviewGroup()
                     })
                     if not hasBuiltinTooltip then
                         if not result or not result.item then GameTooltip:SetText(title) end
-                        btnModule:AddTooltipAttribution()
+                        btnModule:AddTooltipSeparator()
                     end
                     if slot.entry.type ~= const.ELEMENT_TYPE.BUILTIN then
                         GameTooltip:AddLine(kind .. ": " .. title, 0.4, 0.8, 1, true)
@@ -1481,9 +1567,10 @@ function CF:RenderPreviewGroup()
         -- 透明末尾槽位保留拖入与点击游标物品的快捷方式。
         if not group.addAction then
             group.addAction = CreateFrame("Button", nil, group.canvas)
+            group.addAction:EnableMouse(false)
         end
         group.addAction:SetSize(w, h)
-        PositionSlot(group.addAction, #slots)
+        PositionSlot(group.addAction, #slots + 3)
         -- 空白画布和末尾槽位可接收外部拖入，已有图标只负责插入，不替换原配置。
         local function ReceiveDrop() self:ReceiveCursorContent(bar) end
         -- 点击预览空白返回整栏设置；已有游标内容优先沿用添加逻辑。
@@ -1578,10 +1665,21 @@ function CF:RenderPreviewGroup()
         end)
         group.addAction:Show()
         group:SetHeight(24+ch)
-        -- 选中状态统一由预览卡片实线边框表示，不再绘制内部虚线。
-        y = y-group:GetHeight()-12
+        -- 按整个预览卡片的中心线定位，而不是按标题下方的滚动区居中，避免视觉上偏下。
+        local viewportHeight = math_max(1, self.previewScroll:GetHeight())
+        local panelTop, panelBottom = self.previewPanel:GetTop(), self.previewPanel:GetBottom()
+        local scrollTop = self.previewScroll:GetTop()
+        local targetCenter = viewportHeight / 2
+        if panelTop and panelBottom and scrollTop then
+            targetCenter = scrollTop - (panelTop + panelBottom) / 2
+        end
+        local verticalInset = math_max(4, targetCenter - group:GetHeight() / 2)
+        group:ClearAllPoints()
+        group:SetPoint("TOPLEFT", self.previewScroll.content, "TOPLEFT", 8, -verticalInset)
+        y = -(verticalInset + group:GetHeight())
     end
-    local contentHeight = -y
+    local viewportHeight = math_max(1, self.previewScroll:GetHeight())
+    local contentHeight = math_max(viewportHeight, -y + 4)
     self.previewScroll.content:SetHeight(contentHeight)
     -- 按预览内容在原紧凑高度范围内调整，不再提供展开状态。
     local previewHeight = math_min(PREVIEW_MAX_HEIGHT, math_max(PREVIEW_MIN_HEIGHT, contentHeight + 24))
@@ -1621,7 +1719,7 @@ end
 -- 搭建标题、页签、滚动内容和底部操作组成的主内容外壳。
 function CF:CreateRightPanel(parent)
     local right = CreateFrame("Frame", nil, parent)
-    right:SetPoint("TOPLEFT", parent, "TOPLEFT", LEFT_WIDTH, -1)
+    right:SetPoint("TOPLEFT", parent, "TOPLEFT", LEFT_WIDTH, -(TITLE_BAR_HEIGHT + 1))
     right:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -1, 1)
 
     local header = CreateFrame("Frame", nil, right)
@@ -1645,6 +1743,7 @@ function CF:CreateRightPanel(parent)
     closeBtn:SetSize(24, 24)
     closeBtn:SetPoint("TOPRIGHT", header, "TOPRIGHT", -16, -14)
     self.headerCloseButton = closeBtn
+    closeBtn:Hide()
 
     local tabBar = CreateFrame("Frame", nil, right)
     tabBar:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, 0)
@@ -1667,26 +1766,33 @@ function CF:CreateRightPanel(parent)
     preview:SetClipsChildren(true)
     preview:Hide()
     -- 外层容器保持透明，仅为左侧可点击预览画布提供背景。
-    -- 预览与新增区并排，各自独立滚动，避免新增操作遮挡预览。
-    local addPanel = GUI:CreateChoicePanel(preview, PREVIEW_ADD_WIDTH, function(key)
-        -- 离开输入页后取消尚未完成的物品数据重试。
-        for _, name in ipairs({"item", "spell"}) do
-            local state = CF._createState[name]
-            if state then state.request = (state.request or 0) + 1 end
-        end
-        if key == "item" or key == "spell" then
-            CF.previewAddPanel.inputs[key].editbox:SetFocus()
-        end
-    end, {inlineTitle=true, trailingSpace=24})
-    addPanel:SetPoint("TOPRIGHT", preview, "TOPRIGHT", -8, -4)
-    addPanel:SetPoint("BOTTOMRIGHT", preview, "BOTTOMRIGHT", -8, 4)
-    -- 新增区域使用大号加号，四个类型页签保持原字号。
-    addPanel.title:SetFont(GUI.Fonts.normal, 26, "")
+    -- 复用已有表单内容，但弹窗一次只展示玩家点击的单一添加类型。
+    local addPanel = GUI:CreateChoicePanel(preview, PREVIEW_ADD_WIDTH, nil,
+        {inlineTitle=true, trailingSpace=24, choiceMinWidth=140, choiceHorizontalInset=20})
+    -- 添加表单作为预览内浮层，只有点击列表末尾的添加卡片时才展开。
+    addPanel:SetPoint("TOPLEFT", preview, "TOPLEFT", 12, -8)
+    addPanel:SetPoint("BOTTOMRIGHT", preview, "BOTTOMRIGHT", -12, 8)
+    addPanel:SetFrameStrata("DIALOG")
+    addPanel:SetFrameLevel(preview:GetFrameLevel() + 30)
+    GUI:CreateSurface(addPanel, GUI.Colors.header)
+    -- 移除旧版四类型页签，标题与正文由当前添加按钮决定。
+    addPanel.tabs.frame:Hide()
+    addPanel.title:SetFont(GUI.Fonts.normal, GUI.Fonts.size_header, "")
+    for _, page in pairs(addPanel.pages) do
+        page:ClearAllPoints()
+        page:SetPoint("TOPLEFT", addPanel, "TOPLEFT", 10, -38)
+        page:SetPoint("BOTTOMRIGHT", addPanel, "BOTTOMRIGHT", -10, 8)
+    end
     self.previewAddPanel = addPanel
     self:CreatePreviewAddForms(addPanel)
+    local addPanelClose = GUI:CreateCloseButton(addPanel, function() addPanel:Hide() end, true)
+    addPanelClose:SetSize(20, 20)
+    addPanelClose:SetPoint("TOPRIGHT", -2, -2)
+    addPanel.addPanelClose = addPanelClose
+    addPanel:Hide()
     local previewScroll = GUI:CreateScrollFrame(preview)
     previewScroll:SetPoint("TOPLEFT", 8, -30)
-    previewScroll:SetPoint("BOTTOMRIGHT", addPanel, "BOTTOMLEFT", -8, 0)
+    previewScroll:SetPoint("BOTTOMRIGHT", preview, "BOTTOMRIGHT", -8, 4)
     -- 复用按钮栏展示方式的卡片外观，仅包围左侧预览窗口。
     local previewCard = CreateFrame("Frame", nil, preview, "BackdropTemplate")
     previewCard:SetPoint("TOPLEFT", preview, "TOPLEFT", 8, -4)
@@ -1708,10 +1814,7 @@ function CF:CreateRightPanel(parent)
         local headerHeight = preview:IsShown() and 0 or HEADER_HEIGHT
         header:SetShown(not preview:IsShown())
         -- 关闭图标悬浮于右上角，不再挤占整列预览和表单宽度。
-        closeBtn:SetParent(right)
-        closeBtn:SetFrameLevel(preview:GetFrameLevel() + 20)
-        closeBtn:ClearAllPoints()
-        closeBtn:SetPoint("TOPRIGHT", right, "TOPRIGHT", -4, -2)
+        closeBtn:Hide()
         -- 预览导航取代标题区，直接贴近窗口顶部。
         -- 方框自身还有 8 点内边距，总左边距与下方展示方式卡片的 PADDING + 4 一致。
         preview:SetPoint("TOPLEFT", right, "TOPLEFT", PADDING + 4 - 8, -(headerHeight + 4))
@@ -3145,8 +3248,9 @@ function CF:CreatePreviewAddForms(panel)
                     and not InCombatLockdown()
             end, function(message) ErrorText(key, message) end, function(element)
                 input:SetValue("")
+                -- 物品或技能创建成功后关闭弹窗；校验失败时仍保留输入内容。
+                panel:Hide()
                 CF:SelectPreviewElement(element)
-                input.editbox:SetFocus()
             end)
         end})
         input:SetPoint("TOPLEFT", 0, -24)
@@ -3186,8 +3290,9 @@ function CF:CreatePreviewAddForms(panel)
             local element = CF:CreateNewMacro(panel.bar, title:GetValue(), value, ast)
             title:SetValue("")
             macro:SetValue("")
+            -- 宏创建成功后关闭弹窗并显示新按钮预览。
+            panel:Hide()
             CF:SelectPreviewElement(element)
-            title.editbox:SetFocus()
         end,
     })
     macro:SetPoint("TOPLEFT", 0, -50)

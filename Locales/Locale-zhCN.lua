@@ -347,7 +347,7 @@ L["Paladin Aura Tooltip Flyout"] = "鼠标移入：展开可用光环"
 L["Paladin Aura Spell Load Failed"] = "无法加载圣骑士光环技能 %s。"
 L["Show when food buff is missing or expiring"] = "食物增益缺失或即将过期时显示"
 L["Food buff visibility help"] = "食物增益缺失或剩余时间少于30秒时显示按钮。进食中或无法读取增益状态时仍会显示；战斗中的变化将在脱战后生效。"
-L["Buff Foods"] = "增益食物"
+L["Buff Foods"] = "食物（增益）"
 L["Experience Foods"] = "食物（经验）"
 L["Foods"] = "食物"
 L["Drinks"] = "饮料"
@@ -400,12 +400,11 @@ L["Show Count / Charges Text"] = "显示数量 / 充能文字"
 L["Preview Continued"] = "（续）"
 
 -- 内置消耗品分类名称。
-L["Healing Potions"] = "回血药水"
-L["Mana Potions"] = "回蓝药水"
+L["Healing Potions"] = "药水（回血）"
+L["Mana Potions"] = "药水（回蓝）"
 L["Flasks"] = "合剂"
 
 -- 运行时内置按钮 Tooltip。
-L["HappyButton Tooltip Attribution"] = "HappyButton说明："
 L["Built-in Tooltip Title"] = "内置：%s"
 L["Built-in Tooltip Use Primary"] = "左键：使用当前物品"
 L["Built-in Tooltip Open Flyout"] = "鼠标移入：展开其他匹配物品"
@@ -415,3 +414,10 @@ L["Drink Mana Regen Tooltip"] = "显示法力百分比、饮水状态及五秒�
 
 -- 预览卡片固定标题。
 L["Preview"] = "预览"
+L["Add Item Preview Help"] = "点击输入物品名称或 ID；也可将物品从背包拖到预览区域添加。"
+L["Add Spell"] = "添加技能"
+L["Add Macro"] = "添加宏"
+L["Add Built-in"] = "添加内置"
+L["Add Spell Preview Help"] = "点击输入技能名称或 ID；也可将技能从技能书或技能栏拖到预览区域添加。"
+L["Add Macro Preview Help"] = "点击填写宏名称和宏内容。"
+L["Add Built-in Preview Help"] = "点击打开当前服务器支持的内置按钮列表。"

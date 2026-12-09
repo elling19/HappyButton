@@ -345,7 +345,7 @@ L["Paladin Aura Tooltip Flyout"] = "Hover: Show available auras"
 L["Paladin Aura Spell Load Failed"] = "Failed to load paladin aura spell %s."
 L["Show when food buff is missing or expiring"] = "Show when food buff is missing or expiring"
 L["Food buff visibility help"] = "Shows this button when the food buff is missing or has less than 30 seconds remaining. It remains visible while eating or when the buff state cannot be read. Changes during combat apply after combat."
-L["Buff Foods"] = "Buff Foods"
+L["Buff Foods"] = "Food (Buff)"
 L["Experience Foods"] = "Experience Foods"
 L["Foods"] = "Foods"
 L["Drinks"] = "Drinks"
@@ -398,12 +398,11 @@ L["Shown"] = "Shown"
 L["Preview Continued"] = " (continued)"
 
 -- 中文注释：内置消耗品分类名称。
-L["Healing Potions"] = "Healing Potions"
-L["Mana Potions"] = "Mana Potions"
+L["Healing Potions"] = "Potion (Health)"
+L["Mana Potions"] = "Potion (Mana)"
 L["Flasks"] = "Flasks"
 
 -- Runtime tooltip for built-in buttons.
-L["HappyButton Tooltip Attribution"] = "Additional notes from the HappyButton plugin:"
 L["Built-in Tooltip Title"] = "Built-in: %s"
 L["Built-in Tooltip Use Primary"] = "Left-click: Use the current item"
 L["Built-in Tooltip Open Flyout"] = "Hover: Show other matching items"
@@ -413,3 +412,10 @@ L["Drink Mana Regen Tooltip"] = "Shows mana percentage, drinking status, and fiv
 
 -- 预览卡片固定标题。
 L["Preview"] = "Preview"
+L["Add Item Preview Help"] = "Click to enter an item name or ID, or drag an item from your bags into the preview."
+L["Add Spell"] = "Add Spell"
+L["Add Macro"] = "Add Macro"
+L["Add Built-in"] = "Add Built-in"
+L["Add Spell Preview Help"] = "Click to enter a spell name or ID, or drag a spell from the spellbook or action bar into the preview."
+L["Add Macro Preview Help"] = "Click to enter a macro name and body."
+L["Add Built-in Preview Help"] = "Click to open the list of built-in buttons supported by this game version."

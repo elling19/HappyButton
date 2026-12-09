@@ -43,6 +43,15 @@ local LCG = LibStub("LibCustomGlow-1.0")
 local FONT_PATH = DAMAGE_TEXT_FONT or STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
 local COOLDOWN_FONT_PATH = DAMAGE_TEXT_FONT or FONT_PATH
 local TEXT_COLOR_WHITE = { 1, 1, 1, 1 }
+local classGlowColor
+
+-- 所有按钮发光统一使用当前玩家的职业颜色。
+local function GetClassGlowColor()
+    if classGlowColor == nil then
+        classGlowColor = { U:GetPlayerClassColor() }
+    end
+    return classGlowColor
+end
 
 
 ---@class Btn: AceModule
@@ -694,12 +703,12 @@ function Btn:UpdateEffects()
     if borderGlow and borderGlow.status == true then
         if Client:IsRetail() then
             if not self.effects.borderGlow then
-                LCG.ProcGlow_Start(self.Button, {})
+                LCG.ProcGlow_Start(self.Button, { color = GetClassGlowColor() })
                 self.effects.borderGlow = true
             end
         else
             if not self.effects.borderGlow then
-                LCG.ButtonGlow_Start(self.Button, { 1, 1, 0, 1 }, 0.5)
+                LCG.ButtonGlow_Start(self.Button, GetClassGlowColor(), 0.5)
                 self.effects.borderGlow = true
             end
         end
@@ -714,18 +723,17 @@ function Btn:UpdateEffects()
     end
     if pixelGlow and pixelGlow.status == true then
         if not self.effects.pixelGlow then
-            LCG.PixelGlow_Start(self.Button, {1, 0.85, 0.15, 1}, 8, 0.25, 8, 2, 0, 0, false, "builtinFood")
+            LCG.PixelGlow_Start(self.Button, GetClassGlowColor(), 8, 0.25, 8, 2, 0, 0, false, "builtinFood")
             self.effects.pixelGlow = true
         end
     elseif self.effects.pixelGlow then
         LCG.PixelGlow_Stop(self.Button, "builtinFood")
         self.effects.pixelGlow = false
     end
-    -- 光环缺失时使用骑士职业色边框，不改变其他内置类型的提示效果。
+    -- 光环缺失时也使用全局职业色发光。
     if self.CbResult.isPaladinAuraMissing then
         if not self.effects.paladinAuraGlow then
-            local color = RAID_CLASS_COLORS.PALADIN
-            LCG.PixelGlow_Start(self.Button, {color.r, color.g, color.b, 1}, 8, 0.25, 8, 2, 0, 0, false, "paladinAura")
+            LCG.PixelGlow_Start(self.Button, GetClassGlowColor(), 8, 0.25, 8, 2, 0, 0, false, "paladinAura")
             self.effects.paladinAuraGlow = true
         end
     elseif self.effects.paladinAuraGlow then
@@ -986,10 +994,9 @@ function Btn:SetScriptEvent()
     end
 end
 
--- 标注后续扩展提示来自 HappyButton，避免与游戏原生物品信息混淆。
-function Btn:AddTooltipAttribution()
+-- 在游戏原生提示与插件追加的操作说明之间保留空行，不再显示插件归属文案。
+function Btn:AddTooltipSeparator()
     GameTooltip:AddLine(" ")
-    GameTooltip:AddLine(L["HappyButton Tooltip Attribution"], 0.45, 0.8, 1, true)
 end
 
 -- 为内置物品按钮追加分类说明与玩家操作说明，保留原物品 Tooltip 内容。
@@ -998,7 +1005,7 @@ function Btn:AddBuiltinTooltip()
     local attr = config and config.extraAttr
     if not config or config.type ~= const.ELEMENT_TYPE.BUILTIN or not attr or not attr.builtinId then return end
 
-    Btn:AddTooltipAttribution()
+    Btn:AddTooltipSeparator()
     GameTooltip:AddLine(string.format(L["Built-in Tooltip Title"], E:GetDisplayName(config)), 0.25, 0.8, 1)
     local definition = const.BuiltinDefinitionsById[attr.builtinId]
     if definition and definition.tooltipDescriptionKey and L[definition.tooltipDescriptionKey] then

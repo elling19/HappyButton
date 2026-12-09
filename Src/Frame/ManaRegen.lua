@@ -30,23 +30,28 @@ end
 function ManaRegen:IsDrinking()
     if InCombatLockdown() then
         self.DrinkingCached = false
+        self.DrinkingIconCached = nil
         self.DrinkAuraNextScan = nil
         return false
     end
     local now = GetTime()
-    if self.DrinkAuraNextScan and now < self.DrinkAuraNextScan then return self.DrinkingCached == true end
+    if self.DrinkAuraNextScan and now < self.DrinkAuraNextScan then
+        return self.DrinkingCached == true, self.DrinkingIconCached
+    end
     self.DrinkAuraNextScan = now + 0.5
     self.DrinkingCached = false
+    self.DrinkingIconCached = nil
     for index = 1, 40 do
-        local name, spellID
+        local name, spellID, icon
         if C_UnitAuras and C_UnitAuras.GetBuffDataByIndex then
             local success, aura = pcall(C_UnitAuras.GetBuffDataByIndex, "player", index)
             if not success then return false end
+            if not IsReadable(aura) then return false end
             if not aura then break end
-            name, spellID = aura.name, aura.spellId
+            name, spellID, icon = aura.name, aura.spellId, aura.icon
         elseif UnitBuff then
             local success
-            success, name, _, _, _, _, _, _, _, _, spellID = pcall(UnitBuff, "player", index)
+            success, name, icon, _, _, _, _, _, _, _, spellID = pcall(UnitBuff, "player", index)
             if not success then return false end
             if not name then break end
         else
@@ -55,7 +60,9 @@ function ManaRegen:IsDrinking()
         if IsReadable(name) and IsReadable(spellID)
             and (DRINK_AURA_IDS[spellID] or name == "Drink" or name == "饮水" or name == "喝水") then
             self.DrinkingCached = true
-            return true
+            -- 直接使用实际饮水光环的图标，避免不同饮料效果共用错误图标。
+            if IsReadable(icon) then self.DrinkingIconCached = icon end
+            return true, self.DrinkingIconCached
         end
     end
     return false
@@ -128,8 +135,12 @@ function ManaRegen:AttachButton(btn)
     overlay:SetMouseMotionEnabled(false)
     overlay:SetFrameLevel(btn.Button:GetFrameLevel() + 20)
 
-    -- 复用原五秒回蓝模块的深色蒙版；蒙版锚定图标并随呼吸缩放，不创建额外底图。
-    local iconMask = overlay:CreateTexture(nil, "ARTWORK", nil, 1)
+    -- 蒙版和文字分层；父层呼吸透明度与秘密值控制的蒙版透明度相乘。
+    local maskFrame = CreateFrame("Frame", nil, btn.Button)
+    maskFrame:SetAllPoints(btn.Icon)
+    maskFrame:SetFrameLevel(btn.Button:GetFrameLevel() + 19)
+    maskFrame:EnableMouse(false)
+    local iconMask = maskFrame:CreateTexture(nil, "ARTWORK", nil, 1)
     iconMask:SetAllPoints(btn.Icon)
     iconMask:SetColorTexture(0.035, 0.045, 0.055, 0.7)
     iconMask:Show()
@@ -148,10 +159,7 @@ function ManaRegen:AttachButton(btn)
     percent:SetPoint("TOP", btn.Button, "BOTTOM", 0, -3)
     percent:SetFont(STANDARD_TEXT_FONT, percentFontSize, "OUTLINE")
 
-    -- 保存皮肤已经应用的裁剪坐标，呼吸结束后必须恢复，不能覆盖 Masque 等皮肤设置。
-    local baseTexCoords = { btn.Icon:GetTexCoord() }
-
-    local colorCurves
+    local colorCurves, manaMaskCurve
     if C_CurveUtil and C_CurveUtil.CreateCurve and UnitPowerPercent then
         -- 颜色曲线在客户端内部把秘密法力百分比映射为红、黄、蓝，Lua 不读取或比较原始值。
         colorCurves = {}
@@ -167,15 +175,23 @@ function ManaRegen:AttachButton(btn)
             end
             colorCurves[channel] = curve
         end
+        if Enum and Enum.LuaCurveType and Enum.LuaCurveType.Step then
+            -- 阶梯曲线由客户端判断是否满蓝，秘密值不进入 Lua 比较。
+            manaMaskCurve = C_CurveUtil.CreateCurve()
+            manaMaskCurve:SetType(Enum.LuaCurveType.Step)
+            manaMaskCurve:AddPoint(0, 1)
+            manaMaskCurve:AddPoint(1, 0)
+        end
     end
 
     btn.ManaRegenOverlay = {
         frame = overlay,
+        maskFrame = maskFrame,
         iconMask = iconMask,
         countdown = countdown,
         percent = percent,
         colorCurves = colorCurves,
-        baseTexCoords = baseTexCoords,
+        manaMaskCurve = manaMaskCurve,
         countdownFontSize = countdownFontSize,
         drinkingFontSize = drinkingFontSize,
     }
@@ -186,26 +202,51 @@ function ManaRegen:AttachButton(btn)
     end)
 end
 
--- 在固定纹理区域内收紧采样坐标产生缩放感，不改变图标或边框的实际尺寸。
+-- 在原有皮肤坐标内缩放图标，并识别动画期间由皮肤更新的坐标。
 function ManaRegen:ApplyBreathCrop(btn, breath)
     local overlay = btn.ManaRegenOverlay
-    local coords = overlay and overlay.baseTexCoords
-    if not coords or #coords ~= 8 then return end
+    local current = { btn.Icon:GetTexCoord() }
+    if #current ~= 8 then return end
+    for _, value in ipairs(current) do
+        if not IsReadable(value) then return end
+    end
+    local changed = not overlay.breathTexCoords
+    if not changed then
+        for index, value in ipairs(current) do
+            if math.abs(value - overlay.breathTexCoords[index]) > 0.000001 then
+                changed = true
+                break
+            end
+        end
+    end
+    if changed then overlay.baseTexCoords = current end
+    local coords = overlay.baseTexCoords
+    local centerX = (coords[1] + coords[3] + coords[5] + coords[7]) / 4
+    local centerY = (coords[2] + coords[4] + coords[6] + coords[8]) / 4
     local cropped = {}
-    local amount = BREATH_CROP_RATIO * breath
     for index, value in ipairs(coords) do
-        -- SetTexCoord 的八个值按 x/y 交替排列，统一向纹理中心收紧。
-        cropped[index] = value + (0.5 - value) * amount
+        local center = index % 2 == 1 and centerX or centerY
+        cropped[index] = value + (center - value) * BREATH_CROP_RATIO * breath
     end
     btn.Icon:SetTexCoord(unpack(cropped))
+    overlay.breathTexCoords = cropped
 end
 
--- 恢复皮肤原始图标裁剪坐标。
+-- 仅恢复本组件最后写入的坐标，不覆盖其他皮肤随后应用的裁剪。
 function ManaRegen:ResetBreathCrop(btn)
     local overlay = btn.ManaRegenOverlay
-    if overlay and overlay.baseTexCoords and #overlay.baseTexCoords == 8 then
-        btn.Icon:SetTexCoord(unpack(overlay.baseTexCoords))
+    if not overlay or not overlay.breathTexCoords then return end
+    local current = { btn.Icon:GetTexCoord() }
+    local unchanged = #current == 8
+    for index, value in ipairs(current) do
+        if not IsReadable(value) or math.abs(value - overlay.breathTexCoords[index]) > 0.000001 then
+            unchanged = false
+            break
+        end
     end
+    if unchanged then btn.Icon:SetTexCoord(unpack(overlay.baseTexCoords)) end
+    overlay.breathTexCoords = nil
+    overlay.baseTexCoords = nil
 end
 
 -- 更新法力百分比、五秒倒计时和回蓝阶段呼吸提示。
@@ -219,6 +260,7 @@ function ManaRegen:UpdateButton(btn, elapsed)
     local current, maximum = UnitPower("player", MANA_POWER_TYPE), UnitPowerMax("player", MANA_POWER_TYPE)
     local readableMana = IsReadable(current) and IsReadable(maximum)
     local isMissingMana = readableMana and maximum > 0 and current < maximum
+    local isFullMana = readableMana and maximum > 0 and current >= maximum
     if readableMana and maximum > 0 then
         local percent = current / maximum * 100
         -- 未满法力时避免四舍五入成 100%，使显示与呼吸状态一致。
@@ -251,7 +293,19 @@ function ManaRegen:UpdateButton(btn, elapsed)
         overlay.percent:SetTextColor(1, 1, 1)
     end
     local remaining = (self.UntilTime or 0) - GetTime()
-    local isDrinking = self:IsDrinking()
+    local isDrinking, drinkingIcon = self:IsDrinking()
+    if isDrinking and drinkingIcon then
+        if overlay.drinkIconApplied ~= drinkingIcon or overlay.drinkIconNeedsRefresh then
+            btn.Icon:SetTexture(drinkingIcon)
+            overlay.drinkIconApplied = drinkingIcon
+            overlay.drinkIconNeedsRefresh = nil
+        end
+    elseif overlay.drinkIconApplied then
+        -- 恢复最新按钮结果，而不是饮水开始时可能已经过期的物品图标。
+        btn:SetIcon()
+        overlay.drinkIconApplied = nil
+        overlay.drinkIconNeedsRefresh = nil
+    end
     if isDrinking then
         if overlay.centerTextMode ~= "drinking" then
             overlay.countdown:SetFont(DAMAGE_TEXT_FONT or STANDARD_TEXT_FONT,
@@ -259,9 +313,6 @@ function ManaRegen:UpdateButton(btn, elapsed)
             overlay.centerTextMode = "drinking"
         end
         overlay.countdown:SetText(L["Drinking"])
-        btn.Icon:SetScale(1)
-        self:ResetBreathCrop(btn)
-        overlay.iconMask:SetAlpha(1)
     elseif remaining > 0 then
         if overlay.centerTextMode ~= "countdown" then
             overlay.countdown:SetFont(DAMAGE_TEXT_FONT or STANDARD_TEXT_FONT,
@@ -269,23 +320,34 @@ function ManaRegen:UpdateButton(btn, elapsed)
             overlay.centerTextMode = "countdown"
         end
         overlay.countdown:SetFormattedText("%d", math.ceil(remaining))
-        btn.Icon:SetScale(1)
-        self:ResetBreathCrop(btn)
-        overlay.iconMask:SetAlpha(1)
     else
         overlay.centerTextMode = nil
         overlay.countdown:SetText("")
-        -- 秘密值无法确认是否缺少法力，暂停呼吸以免满法力时误提示。
-        if not isMissingMana then
-            btn.Icon:SetScale(1)
-            self:ResetBreathCrop(btn)
-            overlay.iconMask:SetAlpha(1)
-        else
-            -- 固定图标尺寸，通过裁剪采样范围与蒙版明暗共同形成呼吸，不产生边框缝隙。
-            local breath = (1 - math.cos(GetTime() * math.pi)) * 0.5
-            btn.Icon:SetScale(1)
+    end
+
+    if readableMana then
+        overlay.iconMask:SetAlpha(isFullMana and 0 or 1)
+    elseif overlay.manaMaskCurve then
+        -- 将秘密值直接传给遮罩透明度，父层独立控制呼吸周期。
+        overlay.iconMask:SetAlpha(UnitPowerPercent("player", MANA_POWER_TYPE, false, overlay.manaMaskCurve))
+    else
+        overlay.iconMask:SetAlpha(1)
+    end
+
+    if isFullMana then
+        self:ResetBreathCrop(btn)
+        overlay.maskFrame:SetAlpha(1)
+    elseif remaining > 0 or (readableMana and not isMissingMana) or (not readableMana and not overlay.manaMaskCurve) then
+        self:ResetBreathCrop(btn)
+        overlay.maskFrame:SetAlpha(1)
+    else
+        -- 未满蓝且五秒规则结束后，以蒙版明暗及图标裁剪共同形成呼吸。
+        local breath = (1 - math.cos(GetTime() * math.pi)) * 0.5
+        overlay.maskFrame:SetAlpha(0.15 + 0.85 * breath)
+        if isMissingMana then
             self:ApplyBreathCrop(btn, breath)
-            overlay.iconMask:SetAlpha(0.15 + 0.85 * breath)
+        else
+            self:ResetBreathCrop(btn)
         end
     end
 end
@@ -299,9 +361,18 @@ function ManaRegen:RefreshButton(btn)
     -- 五秒回蓝属于饮料元素的状态显示；背包无饮料时仍保留监控，只让原按钮显示占位且不可使用。
     if isDrink then
         self:AttachButton(btn)
+        -- 按钮自身刷新会重置图标，下一帧需重新应用饮水图标。
+        btn.ManaRegenOverlay.drinkIconNeedsRefresh = true
         btn.ManaRegenOverlay.frame:Show()
+        btn.ManaRegenOverlay.maskFrame:Show()
     elseif btn.ManaRegenOverlay then
+        if btn.ManaRegenOverlay.drinkIconApplied then
+            btn:SetIcon()
+            btn.ManaRegenOverlay.drinkIconApplied = nil
+        end
+        self:ResetBreathCrop(btn)
         btn.ManaRegenOverlay.frame:Hide()
+        btn.ManaRegenOverlay.maskFrame:Hide()
     end
 end
 
@@ -309,10 +380,11 @@ end
 function ManaRegen:DetachButton(btn)
     if not btn.ManaRegenOverlay then return end
     self:ResetBreathCrop(btn)
-    if btn.Icon then btn.Icon:SetScale(1) end
     if btn.ManaRegenOverlay.iconMask then btn.ManaRegenOverlay.iconMask:Hide() end
     btn.ManaRegenOverlay.frame:Hide()
     btn.ManaRegenOverlay.frame:SetParent(nil)
+    btn.ManaRegenOverlay.maskFrame:Hide()
+    btn.ManaRegenOverlay.maskFrame:SetParent(nil)
     btn.ManaRegenOverlay = nil
 end
 

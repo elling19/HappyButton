@@ -4,6 +4,9 @@ local addon = LibStub('AceAddon-3.0'):GetAddon(addonName)
 ---@class E: AceModule
 local E = addon:GetModule("Element")
 
+---@class Client: AceModule
+local Client = addon:GetModule("Client")
+
 ---@class Item: AceModule
 local Item = addon:GetModule("Item")
 
@@ -461,6 +464,24 @@ function ECB.CallbackOfSingleMode(element, lastCbResults)
     return lastCbResults
 end
 
+-- 内置类型无背包匹配物品时，默认使用该服务器数据表中的首选物品。
+local function GetDefaultBuiltinItemID(definition, itemRanks)
+    local flavorDefaults = definition.defaultItemByFlavor
+    local defaultItemID = flavorDefaults and flavorDefaults[Client:GetFlavor()]
+    if defaultItemID then return defaultItemID end
+
+    local defaultSortID
+    for itemID, sortID in pairs(itemRanks) do
+        if defaultItemID == nil or const:CompareBuiltinResults(
+            {isUsable = true, sortId = sortID, item = {id = itemID}},
+            {isUsable = true, sortId = defaultSortID, item = {id = defaultItemID}}
+        ) then
+            defaultItemID, defaultSortID = itemID, sortID
+        end
+    end
+    return defaultItemID
+end
+
 -- 内置列表模式
 ---@param element BuiltinConfig
 ---@param lastCbResults CbResult[]
@@ -543,14 +564,41 @@ function ECB.CallbackOfBuiltinMode(element, lastCbResults, event, eventArgs)
         -- 中文注释：所有内置类型共用统一排序，优先展示当前角色可用的最高档物品。
         table.sort(results, function(a, b) return const:CompareBuiltinResults(a, b) end)
         if #results == 0 then
-            -- 中文注释：内置列表无匹配物品时保留问号占位，并交由现有展示规则决定隐藏或灰化。
-            results[1] = {
-                icon = 134400,
-                text = definition.label,
-                isLearned = false,
-                isUsable = false,
+            local defaultItemID = GetDefaultBuiltinItemID(definition, itemRanks)
+            local defaultItemName, defaultItemIcon
+            if defaultItemID then
+                local itemInfo = {C_Item.GetItemInfo(defaultItemID)}
+                defaultItemName, defaultItemIcon = itemInfo[1], itemInfo[10]
+                if not defaultItemName then
+                    C_Item.RequestLoadItemDataByID(defaultItemID)
+                end
+                if not defaultItemIcon and C_Item.GetItemIconByID then
+                    defaultItemIcon = C_Item.GetItemIconByID(defaultItemID)
+                end
+            end
+            -- 中文注释：默认物品作为真实结果返回，使数量和未拥有状态沿用普通物品判断。
+            local fallbackResult = {
+                icon = defaultItemIcon or 134400,
+                text = defaultItemName or definition.label,
                 isBuiltinPlaceholder = true,
             }
+            if defaultItemID then
+                fallbackResult.item = {
+                    id = defaultItemID,
+                    type = const.ITEM_TYPE.ITEM,
+                    name = defaultItemName or definition.label,
+                    icon = defaultItemIcon,
+                }
+                fallbackResult.count = 0
+            else
+                fallbackResult.isLearned = false
+                fallbackResult.isUsable = false
+            end
+            if builtinId == "experienceFood" and foodState == "missing" then
+                fallbackResult.foodAuraState = foodState
+                fallbackResult.isFoodBuffMissing = true
+            end
+            results[1] = fallbackResult
         end
         return results
     end

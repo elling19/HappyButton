@@ -2323,7 +2323,13 @@ function GUI:CreateChoicePanel(parent, width, onSelect, layout)
         self:LayoutTitle()
         self.empty:SetText(options.emptyText)
         local choices = options.choices
-        local choiceWidth = (width - 14) / 2
+        -- 宽弹窗可按最小按钮宽度自动增加列数，普通调用仍保持原有双列布局。
+        local usableWidth = width - (layout and layout.choiceHorizontalInset or 0)
+        local columns = 2
+        if layout and layout.choiceMinWidth then
+            columns = math_max(1, math_floor((usableWidth + 6) / (layout.choiceMinWidth + 6)))
+        end
+        local choiceWidth = (usableWidth - (columns - 1) * 6) / columns
         for index, choice in ipairs(choices) do
             local button = self.buttons[index]
             if not button then
@@ -2348,12 +2354,12 @@ function GUI:CreateChoicePanel(parent, width, onSelect, layout)
             button.choice = choice
             button:SetText(choice.text)
             button:ClearAllPoints()
-            button:SetPoint("TOPLEFT", (index - 1) % 2 * (choiceWidth + 6), -math_floor((index - 1) / 2) * 30)
+            button:SetPoint("TOPLEFT", (index - 1) % columns * (choiceWidth + 6), -math_floor((index - 1) / columns) * 30)
             button:Show()
         end
         for index = #choices + 1, #self.buttons do self.buttons[index]:Hide() end
         self.empty:SetShown(#choices == 0)
-        self.scroll.content:SetHeight(math_max(1, math_floor((#choices + 1) / 2) * 30))
+        self.scroll.content:SetHeight(math_max(1, math.ceil(#choices / columns) * 30))
         if resetScroll then self.scroll:ScrollToTop() end
         self.scroll:Refresh()
     end
